@@ -1,0 +1,21 @@
+use sysinfo::System;
+
+pub fn refresh(system: &mut System) {
+    system.refresh_memory();
+}
+
+pub fn get_used_gib(system: &System) -> f64 {
+    super::to_gib(system.used_memory())
+}
+
+pub fn get_total_gib(system: &System) -> f64 {
+    super::to_gib(system.total_memory())
+}
+
+#[test]
+fn used_does_not_exceed_total() {
+    let mut system = System::new().unwrap();
+    refresh(&mut system);
+    assert!(get_total_gib(&system) > 0.0);
+    assert!(get_used_gib(&system) <= get_total_gib(&system));
+}
