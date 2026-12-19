@@ -24,12 +24,14 @@ Los plazos usan Instant y Duration. El despertar sigue el reloj de CPU porque lo
 
 ## Interfaz nativa
 
-Por defecto, `src/ui/app.rs` inicia eframe en el hilo principal. Un único hilo de muestreo crea y conserva SystemMonitor. El préstamo de SystemMetrics termina en ese hilo. `Snapshot` en `dashboard.rs` extrae CPU, RAM y capacidades por adaptador. Copia los nombres de las GPU para que sigan siendo válidos después de refrescar sysinfo.
+Por defecto, `src/ui/app.rs` inicia eframe en el hilo principal. Un único hilo de muestreo crea y conserva SystemMonitor. El préstamo de SystemMetrics termina en ese hilo. `Snapshot` en `dashboard.rs` incluye la CPU global, frecuencia media de los procesadores lógicos si todas las lecturas son positivas, RAM, adaptadores, rankings, red, volúmenes y sensores. El nombre de CPU y las listas de actualización lenta se comparten con Arc. El servicio sustituye las listas cuando vencen sus plazos y la interfaz conserva la versión anterior hasta recibir otra muestra. Copia los nombres de las GPU para que sigan siendo válidos después de refrescar sysinfo.
 
 El cierre `move` transfiere al hilo sus valores propios. Rust exige `Send` para mover valores entre hilos y `Sync` para compartir referencias desde varios hilos. `Arc` comparte la propiedad del buzón. `Mutex` sincroniza el acceso a un solo `Option<Snapshot>`. Cada publicación sustituye la anterior y solicita un repintado después de soltar el bloqueo. La ventana usa `try_lock` y `take` para mover la muestra disponible. Si el buzón está ocupado, sigue mostrando la última lectura.
 
 El canal de cierre permite esperar con `recv_timeout` hasta el próximo plazo del servicio. Al destruir la aplicación se descarta el emisor y se interrumpe la espera. Si hay una consulta en curso, termina antes de salir. Tras retornar de `run_native`, `join` espera la finalización del hilo.
 
-## Siguiente etapa
+## Dashboard
 
-En el segundo monitor, usar una ventana oscura, compacta y redimensionable con cifras grandes de CPU, GPU global, RAM, VRAM y temperaturas. Debajo, mostrar procesos, consumo propio y gráficos simples con historial limitado. Incluir FPS y frametime cuando exista una fuente validada.
+La vista usa dos columnas desde 680 puntos de ancho útil y una debajo de ese umbral. theme.rs centraliza colores y tarjetas. process_table.rs divide el porcentaje bruto de cada proceso por la cantidad de procesadores lógicos. En una CPU de 16 hilos, 100 % en consola equivale a 6,25 % en el dashboard. El selector solo cambia qué lista se presenta. Cada ranking se calcula sobre todos los procesos en la misma actualización.
+
+La red conserva cada interfaz por separado. Los sensores mantienen su etiqueta original y se muestra N/D si no hay lecturas. La GPU y la VRAM muestran N/D en uso global hasta contar con fuentes válidas. La capacidad dedicada se presenta por adaptador.

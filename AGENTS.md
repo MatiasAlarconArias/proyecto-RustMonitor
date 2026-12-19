@@ -8,7 +8,7 @@ Proyecto educativo nativo de Windows en Rust 2024 y Cargo para jugar con un moni
 - src/collectors/ contiene CPU global y lógica, información estática y frecuencias, RAM, capacidad de discos, red en B/s, procesos por CPU, GPU por adaptador y temperaturas disponibles. Evita imprimir desde los collectors.
 - En Windows la GPU suma motores y la memoria gráfica local usada corresponde al proceso. Respeta N/D cuando falten datos. Consulta [arquitectura e intervalos](docs/ARCHITECTURE.md).
 - src/models/ contiene los datos compartidos. src/services/ coordina plazos y conserva la última muestra con SystemMonitor.
-- src/ui/ contiene la aplicación eframe y la vista egui. Reserva src/utils/ para utilidades compartidas, tests/ para integración y assets/ para recursos. Crea módulos solo cuando sean necesarios y deja las carpetas vacías sin relleno.
+- src/ui/ contiene la aplicación eframe, el dashboard egui, theme.rs y process_table.rs. Conserva Snapshot, el buzón de una muestra y el hilo de recolección. Presenta red por interfaz y CPU de procesos normalizada al equipo en la vista gráfica. Reserva src/utils/ para utilidades compartidas, tests/ para integración y assets/ para recursos. Crea módulos solo cuando sean necesarios y deja las carpetas vacías sin relleno.
 
 ## Desarrollo
 
@@ -24,4 +24,4 @@ Antes y después de cambios en Rust, ejecuta `cargo fmt --check`, `cargo check`,
 
 ## Roadmap
 
-Primera interfaz y muestreo independiente implementados. Siguiente etapa de dashboard gaming, seguida por gráficos, consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).
+Dashboard gaming y muestreo independiente implementados. Próxima etapa de gráficos, seguida por consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).

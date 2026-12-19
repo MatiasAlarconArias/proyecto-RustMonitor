@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 pub struct CpuInfo {
     pub brand: Option<String>,
@@ -41,6 +42,7 @@ pub struct ProcessMetrics {
     pub memory_gib: f64,
 }
 
+#[derive(Clone)]
 pub struct NetworkMetrics {
     pub interface: String,
     pub received_bytes_per_sec: f64,
@@ -51,9 +53,10 @@ pub struct NetworkMetrics {
 pub struct SystemMetrics {
     pub cpu: CpuMetrics,
     pub memory: MemoryMetrics,
-    pub disks: Vec<DiskCapacity>,
+    pub disks: Arc<Vec<DiskCapacity>>,
     pub gpus: Vec<GpuMetrics>,
     pub networks: Vec<NetworkMetrics>,
-    pub temperatures_c: Vec<(String, f32)>,
-    pub top_cpu: Vec<ProcessMetrics>,
+    pub temperatures_c: Arc<Vec<(String, f32)>>,
+    pub top_ram: Arc<Vec<ProcessMetrics>>,
+    pub top_cpu: Arc<Vec<ProcessMetrics>>,
 }

@@ -25,7 +25,9 @@ cargo build --release --locked
 
 ## Estado
 
-La ventana muestra CPU global, RAM usada y total en GiB, modelo de cada GPU y capacidad dedicada total. Las barras indican el uso actual. La VRAM ocupada por todo el sistema y la utilización global normalizada de GPU siguen pendientes.
+El dashboard se adapta a una o dos columnas. Muestra modelo, uso global y frecuencia media de CPU, porcentaje y capacidad de RAM, modelo y capacidad dedicada de cada GPU, sensores disponibles y capacidad por volumen. Las barras indican el uso actual. La red se muestra por interfaz en unidades binarias por segundo para evitar sumar tráfico duplicado.
+
+En Procesos, pulsa CPU o RAM para alternar entre los cinco mayores consumos. La CPU de cada proceso se expresa sobre la capacidad del equipo. En consola, el 100 % equivale a un procesador lógico. Pasa el cursor sobre un nombre truncado para leerlo completo. La VRAM ocupada por todo el sistema y la utilización global normalizada de GPU siguen pendientes.
 
 La consola muestra cada segundo CPU global y por procesador lógico, frecuencias, RAM, capacidad de discos, tasas de red, cinco procesos por CPU, GPU por adaptador y sensores disponibles. El ranking tarda tres segundos en aparecer. N/D indica una lectura ausente o todavía en preparación.
 

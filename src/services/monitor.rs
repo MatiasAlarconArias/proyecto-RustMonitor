@@ -1,5 +1,6 @@
 use crate::collectors::{cpu, disk, gpu, memory, network, process, temperature};
 use crate::models::metrics::{CpuInfo, SystemMetrics};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sysinfo::{Components, Disks, Gpus, Networks, System};
 
@@ -128,11 +129,17 @@ impl SystemMonitor {
         }
         if self.process_timer.due(now) {
             process::refresh(&mut self.system);
-            self.metrics.top_cpu.clear();
-            self.metrics.top_cpu.extend(
+            self.metrics.top_cpu = Arc::new(
                 process::get_top_cpu(&self.system, 5)
                     .into_iter()
-                    .map(process::metrics),
+                    .map(process::metrics)
+                    .collect(),
+            );
+            self.metrics.top_ram = Arc::new(
+                process::get_top_ram(&self.system, 5)
+                    .into_iter()
+                    .map(process::metrics)
+                    .collect(),
             );
         }
         if self.disk_timer.due(now) {
@@ -144,18 +151,18 @@ impl SystemMonitor {
     fn update_disks(&mut self) {
         if let Some(list) = &mut self.disks {
             disk::refresh(list);
-            self.metrics.disks.clear();
-            self.metrics.disks.extend(disk::get_usage(list));
+            self.metrics.disks = Arc::new(disk::get_usage(list).collect());
         }
     }
 
     fn update_temperatures(&mut self) {
         if let Some(list) = &mut self.components {
             temperature::refresh(list);
-            self.metrics.temperatures_c.clear();
-            self.metrics
-                .temperatures_c
-                .extend(temperature::get_temperatures(list).map(|(name, c)| (name.to_owned(), c)));
+            self.metrics.temperatures_c = Arc::new(
+                temperature::get_temperatures(list)
+                    .map(|(name, c)| (name.to_owned(), c))
+                    .collect(),
+            );
         }
     }
 }

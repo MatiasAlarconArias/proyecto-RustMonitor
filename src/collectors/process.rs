@@ -11,14 +11,28 @@ pub fn refresh(system: &mut System) {
 
 /// El porcentaje de CPU puede superar 100 si se usan varios núcleos.
 pub fn get_top_cpu(system: &System, limit: usize) -> Vec<&Process> {
-    let mut processes: Vec<_> = system.processes().values().collect();
     let compare = |a: &&Process, b: &&Process| {
         b.cpu_usage()
             .total_cmp(&a.cpu_usage())
             .then(a.pid().cmp(&b.pid()))
     };
+    top(system, limit, compare)
+}
+
+pub fn get_top_ram(system: &System, limit: usize) -> Vec<&Process> {
+    top(system, limit, |a, b| {
+        b.memory().cmp(&a.memory()).then(a.pid().cmp(&b.pid()))
+    })
+}
+
+fn top(
+    system: &System,
+    limit: usize,
+    compare: impl Fn(&&Process, &&Process) -> std::cmp::Ordering,
+) -> Vec<&Process> {
+    let mut processes: Vec<_> = system.processes().values().collect();
     if limit < processes.len() {
-        processes.select_nth_unstable_by(limit, compare);
+        processes.select_nth_unstable_by(limit, &compare);
         processes.truncate(limit);
     }
     processes.sort_unstable_by(compare);
@@ -51,4 +65,18 @@ fn top_cpu_is_sorted_and_limited() {
             .eq(all.iter().take(3).map(|p| p.pid()))
     );
     assert!(get_top_cpu(&system, 0).is_empty());
+}
+
+#[test]
+fn top_ram_matches_full_ranking() {
+    let mut system = System::new().unwrap();
+    refresh(&mut system);
+    let mut all: Vec<_> = system.processes().values().collect();
+    all.sort_by_key(|p| (std::cmp::Reverse(p.memory()), p.pid()));
+    assert!(
+        get_top_ram(&system, 5)
+            .iter()
+            .map(|p| p.pid())
+            .eq(all.iter().take(5).map(|p| p.pid()))
+    );
 }

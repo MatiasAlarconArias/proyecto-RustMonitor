@@ -55,7 +55,7 @@ fn print_metrics(sample: &SystemMetrics) {
     if sample.disks.is_empty() {
         println!("Discos: N/D");
     }
-    for d in &sample.disks {
+    for d in sample.disks.iter() {
         println!(
             "Disco {} (ocupado / total): {:.2} / {:.2} GiB",
             d.mount.display(),
@@ -75,7 +75,7 @@ fn print_metrics(sample: &SystemMetrics) {
     if sample.top_cpu.is_empty() {
         println!("Procesos: N/D");
     }
-    for p in &sample.top_cpu {
+    for p in sample.top_cpu.iter() {
         println!(
             "PID {} {}: {:.2}% CPU (100% por procesador lógico), {:.2} GiB RAM",
             p.pid, p.name, p.cpu_percent, p.memory_gib
@@ -97,7 +97,7 @@ fn print_metrics(sample: &SystemMetrics) {
     if sample.temperatures_c.is_empty() {
         println!("Temperatura: N/D");
     }
-    for (label, value) in &sample.temperatures_c {
+    for (label, value) in sample.temperatures_c.iter() {
         println!("{label}: {value:.1} °C");
     }
 }
