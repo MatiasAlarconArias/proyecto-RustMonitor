@@ -33,4 +33,4 @@ La consola muestra cada segundo CPU global y por procesador lógico, frecuencias
 
 Rust 2024 y Cargo con sysinfo 0.40.5. Los collectors leen el sistema, SystemMonitor conserva los datos en modelos y main selecciona la presentación. [Arquitectura y unidades](docs/ARCHITECTURE.md).
 
-La interfaz usa eframe y egui 0.38. Los gráficos con egui_plot 0.39, los FPS y el overlay siguen [pendientes](docs/ROADMAP.md). Las metas experimentales de consumo e impacto en juegos se detallan en [Rendimiento](docs/PERFORMANCE.md) y se evaluarán con [pruebas comparativas](docs/BENCHMARKS.md).
+La interfaz usa eframe y egui 0.38. Las tarjetas de CPU global y RAM usan egui_plot 0.39 para mostrar hasta 60 muestras del último minuto entre 0 y 100 %. El extremo derecho corresponde a la última lectura. Los huecos indican datos ausentes o ciclos perdidos. El historial se descarta al cerrar. Los FPS y el overlay siguen [pendientes](docs/ROADMAP.md). Las metas experimentales de consumo e impacto en juegos se detallan en [Rendimiento](docs/PERFORMANCE.md) y se evaluarán con [pruebas comparativas](docs/BENCHMARKS.md).

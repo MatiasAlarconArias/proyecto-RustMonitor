@@ -24,4 +24,4 @@ Antes y después de cambios en Rust, ejecuta `cargo fmt --check`, `cargo check`,
 
 ## Roadmap
 
-Dashboard gaming y muestreo independiente implementados. Próxima etapa de gráficos, seguida por consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).
+Dashboard, muestreo independiente y gráficos implementados. Conserva hasta 60 muestras de CPU y RAM en 60 segundos en models/history.rs y presta los puntos a egui_plot desde ui/charts.rs. Próximas etapas de consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).

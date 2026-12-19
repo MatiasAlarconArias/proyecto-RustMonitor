@@ -1,4 +1,6 @@
+use super::charts::{Charts, Series};
 use super::{process_table, theme::*};
+use crate::models::history::ram_percent;
 use crate::models::metrics::{DiskCapacity, NetworkMetrics, ProcessMetrics, SystemMetrics};
 use egui::{Color32, Frame, Ui};
 use std::sync::Arc;
@@ -55,7 +57,7 @@ impl Snapshot {
     }
 }
 
-pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool) {
+pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, charts: &Charts) {
     egui::CentralPanel::default()
         .frame(Frame::new().fill(BG).inner_margin(18))
         .show(ui, |ui| {
@@ -88,12 +90,12 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
-                    resources(ui, sample, by_ram);
+                    resources(ui, sample, by_ram, charts);
                 });
         });
 }
 
-fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool) {
+fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, charts: &Charts) {
     let Some(Snapshot::Live {
         brand,
         logical,
@@ -123,7 +125,7 @@ fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool) {
         ui,
         |ui| {
             let freq = mhz.map(|v| format!("{:.2} GHz · media", v / 1000.0));
-            meter(ui, "CPU", CPU, *cpu, brand, freq.as_deref());
+            meter(ui, "CPU", CPU, *cpu, brand, freq.as_deref(), &charts.cpu);
         },
         |ui| {
             let detail = ram.map_or_else(
@@ -134,9 +136,10 @@ fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool) {
                 ui,
                 "RAM",
                 RAM,
-                ram.map(|(u, t)| (100.0 * u / t) as f32),
+                ram_percent(*ram),
                 &detail,
                 Some("Memoria en uso"),
+                &charts.ram,
             );
         },
     );
@@ -230,6 +233,7 @@ fn meter(
     percent: Option<f32>,
     detail: &str,
     hint: Option<&str>,
+    series: &Series,
 ) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
@@ -259,6 +263,7 @@ fn meter(
             fill.set_width(track.width() * v / 100.0);
             ui.painter().rect_filled(fill, 4, color);
         }
+        series.show(ui, title_text, color);
     });
 }
 

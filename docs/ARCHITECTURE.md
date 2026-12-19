@@ -26,9 +26,15 @@ Los plazos usan Instant y Duration. El despertar sigue el reloj de CPU porque lo
 
 Por defecto, `src/ui/app.rs` inicia eframe en el hilo principal. Un único hilo de muestreo crea y conserva SystemMonitor. El préstamo de SystemMetrics termina en ese hilo. `Snapshot` en `dashboard.rs` incluye la CPU global, frecuencia media de los procesadores lógicos si todas las lecturas son positivas, RAM, adaptadores, rankings, red, volúmenes y sensores. El nombre de CPU y las listas de actualización lenta se comparten con Arc. El servicio sustituye las listas cuando vencen sus plazos y la interfaz conserva la versión anterior hasta recibir otra muestra. Copia los nombres de las GPU para que sigan siendo válidos después de refrescar sysinfo.
 
-El cierre `move` transfiere al hilo sus valores propios. Rust exige `Send` para mover valores entre hilos y `Sync` para compartir referencias desde varios hilos. `Arc` comparte la propiedad del buzón. `Mutex` sincroniza el acceso a un solo `Option<Snapshot>`. Cada publicación sustituye la anterior y solicita un repintado después de soltar el bloqueo. La ventana usa `try_lock` y `take` para mover la muestra disponible. Si el buzón está ocupado, sigue mostrando la última lectura.
+El cierre `move` transfiere al hilo sus valores propios. Rust exige `Send` para mover valores entre hilos y `Sync` para compartir referencias desde varios hilos. `Arc` comparte la propiedad del buzón. `Mutex` sincroniza el acceso a un solo `Option<(Instant, Snapshot)>`. El recolector marca el inicio de cada actualización con Instant y usa try_lock durante el muestreo. Si el buzón está ocupado descarta ese ciclo. Solo espera el bloqueo para comunicar un error de inicialización. Cada publicación sustituye la anterior y solicita un repintado después de soltar el bloqueo. La ventana usa `try_lock` y `take` para mover la muestra disponible. Si el buzón está ocupado, sigue mostrando la última lectura.
 
 El canal de cierre permite esperar con `recv_timeout` hasta el próximo plazo del servicio. Al destruir la aplicación se descarta el emisor y se interrumpe la espera. Si hay una consulta en curso, termina antes de salir. Tras retornar de `run_native`, `join` espera la finalización del hilo.
+
+## Historial de la ventana
+
+App toma la muestra y libera el buzón antes de procesarla. CPU y RAM comparten el mismo plazo de un segundo. History usa un VecDeque reservado para 60 pares de porcentajes opcionales. Descarta marcas repetidas o anteriores, retira del frente las entradas de más de 60 segundos y libera una posición antes de insertar si está lleno. El porcentaje de RAM se calcula con los GiB sin redondear.
+
+Charts conserva los puntos con tiempos relativos a la última muestra aceptada. Una lectura ausente corta solo su curva. Una separación de al menos dos segundos corta ambas. egui_plot recibe segmentos prestados y dibuja los valores aislados como puntos. Al redimensionar se reutilizan los mismos datos. La consola no crea historial.
 
 ## Dashboard
 

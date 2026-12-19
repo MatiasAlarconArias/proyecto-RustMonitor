@@ -1,14 +1,17 @@
+use super::charts::Charts;
 use super::dashboard::{self, Snapshot};
+use crate::models::history::{Sample, ram_percent};
 use crate::services::monitor::SystemMonitor;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Instant;
 
-type Latest = Arc<Mutex<Option<Snapshot>>>;
+type Latest = Arc<Mutex<Option<(Instant, Snapshot)>>>;
 
 struct App {
     latest: Latest,
     by_ram: bool,
+    charts: Charts,
     current: Option<Snapshot>,
     // Al destruir la ventana se desconecta el canal y se despierta el monitor.
     _stop: mpsc::Sender<()>,
@@ -42,6 +45,7 @@ pub fn run() -> eframe::Result {
             Ok(Box::new(App {
                 latest,
                 by_ram: false,
+                charts: Charts::default(),
                 current: None,
                 _stop: stop,
             }))
@@ -56,7 +60,10 @@ pub fn run() -> eframe::Result {
 
 fn collect(ctx: egui::Context, latest: Latest, stop: mpsc::Receiver<()>) {
     let Ok(mut monitor) = SystemMonitor::new() else {
-        *latest.lock().unwrap() = Some(Snapshot::Failed);
+        // El error de inicio se publica una sola vez, antes del bucle de muestreo.
+        if let Ok(mut slot) = latest.lock() {
+            *slot = Some((Instant::now(), Snapshot::Failed));
+        }
         ctx.request_repaint();
         return;
     };
@@ -75,19 +82,31 @@ fn collect(ctx: egui::Context, latest: Latest, stop: mpsc::Receiver<()>) {
         if stop.recv_timeout(delay) != Err(mpsc::RecvTimeoutError::Timeout) {
             break;
         }
+        let at = Instant::now();
         let sample = Snapshot::new(monitor.update(), Arc::clone(&brand));
-        *latest.lock().unwrap() = Some(sample);
+        let Ok(mut slot) = latest.try_lock() else {
+            continue;
+        };
+        let old = slot.replace((at, sample));
+        drop(slot);
+        drop(old);
         ctx.request_repaint();
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        if let Ok(mut slot) = self.latest.try_lock()
-            && let Some(sample) = slot.take()
-        {
+        let incoming = self.latest.try_lock().ok().and_then(|mut slot| slot.take());
+        if let Some((at, sample)) = incoming {
+            if let Snapshot::Live { cpu, ram, .. } = &sample {
+                self.charts.record(Sample {
+                    at,
+                    cpu: *cpu,
+                    ram: ram_percent(*ram),
+                });
+            }
             self.current = Some(sample);
         }
-        dashboard::show(ui, self.current.as_ref(), &mut self.by_ram);
+        dashboard::show(ui, self.current.as_ref(), &mut self.by_ram, &self.charts);
     }
 }
