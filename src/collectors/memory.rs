@@ -1,7 +1,7 @@
 use sysinfo::System;
 
 pub fn refresh(system: &mut System) {
-    system.refresh_memory();
+    system.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
 }
 
 pub fn get_used_gib(system: &System) -> f64 {

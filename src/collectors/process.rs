@@ -1,3 +1,4 @@
+use crate::models::metrics::ProcessMetrics;
 use sysinfo::{Process, ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub fn refresh(system: &mut System) {
@@ -11,13 +12,26 @@ pub fn refresh(system: &mut System) {
 /// El porcentaje de CPU puede superar 100 si se usan varios núcleos.
 pub fn get_top_cpu(system: &System, limit: usize) -> Vec<&Process> {
     let mut processes: Vec<_> = system.processes().values().collect();
-    processes.sort_unstable_by(|a, b| {
+    let compare = |a: &&Process, b: &&Process| {
         b.cpu_usage()
             .total_cmp(&a.cpu_usage())
             .then(a.pid().cmp(&b.pid()))
-    });
-    processes.truncate(limit);
+    };
+    if limit < processes.len() {
+        processes.select_nth_unstable_by(limit, compare);
+        processes.truncate(limit);
+    }
+    processes.sort_unstable_by(compare);
     processes
+}
+
+pub fn metrics(process: &Process) -> ProcessMetrics {
+    ProcessMetrics {
+        pid: process.pid().as_u32(),
+        name: process.name().to_string_lossy().into_owned(),
+        cpu_percent: process.cpu_usage(),
+        memory_gib: super::to_gib(process.memory()),
+    }
 }
 
 #[test]
@@ -29,6 +43,12 @@ fn top_cpu_is_sorted_and_limited() {
     assert!(
         top.windows(2)
             .all(|pair| pair[0].cpu_usage() >= pair[1].cpu_usage())
+    );
+    let all = get_top_cpu(&system, usize::MAX);
+    assert!(
+        top.iter()
+            .map(|p| p.pid())
+            .eq(all.iter().take(3).map(|p| p.pid()))
     );
     assert!(get_top_cpu(&system, 0).is_empty());
 }

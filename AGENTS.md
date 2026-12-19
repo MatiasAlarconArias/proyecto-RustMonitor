@@ -1,42 +1,27 @@
 # RustMonitor
 
-RustMonitor es un proyecto educativo de monitoreo de recursos en tiempo real
-para Windows. Usa Rust 2024 y Cargo. Comunícate en español y explica brevemente
-las decisiones técnicas que ayuden a entender el código.
+Proyecto educativo nativo de Windows en Rust 2024 y Cargo para jugar con un monitor de rendimiento en una segunda pantalla. Comunícate en español. Explica brevemente cada decisión relevante y enseña ownership, préstamos y manejo de errores con ejemplos del cambio. Prefiere pasos pequeños y verificables.
 
-## Estado actual
+## Estado y arquitectura
 
-`src/main.rs` usa `sysinfo` para mostrar en consola el uso global de CPU en
-porcentaje y la RAM usada y total en GiB cada segundo. Conserva estas unidades
-y la frecuencia de actualización salvo que la tarea solicite cambiarlas.
+- src/main.rs imprime por consola cada segundo. Conserva CPU en porcentaje y RAM en GiB salvo petición expresa.
+- src/collectors/ contiene CPU global y lógica, información estática y frecuencias, RAM, capacidad de discos, red en B/s, procesos por CPU, GPU por adaptador y temperaturas disponibles. Evita imprimir desde los collectors.
+- En Windows la GPU suma motores y la memoria gráfica local usada corresponde al proceso. Respeta N/D cuando falten datos. Consulta [arquitectura e intervalos](docs/ARCHITECTURE.md).
+- src/models/ contiene los datos compartidos. src/services/ coordina plazos y conserva la última muestra con SystemMonitor.
+- Reserva src/ui/ para eframe, egui y egui_plot, src/utils/ para utilidades compartidas, tests/ para integración y assets/ para recursos. Crea módulos solo cuando sean necesarios y deja las carpetas vacías sin relleno.
 
-## Organización prevista
+## Desarrollo
 
-La modularización será progresiva. Crea módulos solo cuando la tarea los
-necesite. Mantén las carpetas vacías sin archivos de relleno.
+- Revisa `git status --short --branch` antes de editar. Conserva cambios locales. Trabaja en develop sin cambiar de rama automáticamente. Evita modificar main, hacer commits o push sin solicitud expresa.
+- Limita cada cambio a la etapa pedida. Revisa Cargo.toml y la documentación de las versiones instaladas. Evita actualizar o agregar dependencias sin justificación. Mantén Rust nativo sin tecnologías web, backend ni bases de datos.
+- Prefiere préstamos y tipos simples. Usa Option para ausencias y Result para fallos. Evita clones, unsafe injustificado y abstracciones prematuras.
+- Sigue las [metas de bajo consumo](docs/PERFORMANCE.md). Reutiliza buffers e instancias, actualiza solo datos necesarios, acota históricos y evita esperas activas, escrituras continuas, privilegios elevados, procesos externos e inyección en juegos.
+- Separa muestreo y renderizado. Evita bloquear el hilo gráfico y repinta bajo demanda.
 
-- `src/collectors/` obtiene métricas con `sysinfo` o las API de Windows.
-- `src/models/` define los datos que comparten los módulos.
-- `src/services/` coordina la recolección y la lógica de aplicación.
-- `src/ui/` presenta las métricas con `eframe`, `egui` y `egui_plot`.
-- `src/utils/` reúne funciones reutilizables, como conversiones de unidades.
-- `tests/` contiene pruebas de integración.
-- `assets/` contiene iconos, imágenes y otros recursos estáticos.
+## Verificación obligatoria
 
-## Criterios de trabajo
+Antes y después de cambios en Rust, ejecuta `cargo fmt --check`, `cargo check`, `cargo clippy`, `cargo test` y `cargo build --release`. Conserva pruebas y cubre lógica nueva con muestras controladas o relaciones como RAM usada menor o igual a total. Para cambios de consola ejecuta `cargo run`, observa dos muestras consecutivas como mínimo y detén el proceso. Informa resultados, advertencias, fallos y verificaciones pendientes. Evita afirmar mejoras sin mediciones.
 
-- Revisa `git status --short --branch` antes de editar y conserva los cambios
-  locales del usuario. Evita cambios de rama y commits sin solicitud expresa.
-- Limita cada cambio a la etapa solicitada. Revisa `Cargo.toml` antes de
-  incorporar dependencias para aprovechar las que ya están disponibles.
-- Al implementar la interfaz, evita esperas bloqueantes en el hilo gráfico.
-  Separa la frecuencia de muestreo de la frecuencia de renderizado.
-- Para probar métricas variables, usa muestras controladas o comprueba rangos
-  y relaciones, como RAM usada menor o igual a RAM total.
+## Roadmap
 
-## Verificación
-
-Para cambios en Rust, ejecuta `cargo fmt --check`, `cargo check` y `cargo test`.
-Si cambias el monitoreo en consola, usa `cargo run` para observar al menos
-dos muestras y detén el proceso. Informa qué verificaste y cualquier fallo
-o comprobación pendiente.
+Modelos y muestreo independiente implementados. Siguiente etapa de interfaz y dashboard, seguida por gráficos, consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).

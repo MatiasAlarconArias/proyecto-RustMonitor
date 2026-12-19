@@ -1,3 +1,4 @@
+use crate::models::metrics::CpuInfo;
 use sysinfo::System;
 
 // ==========================================
@@ -6,7 +7,7 @@ use sysinfo::System;
 
 /// Actualiza las métricas del procesador.
 pub fn refresh(system: &mut System) {
-    system.refresh_cpu_all();
+    system.refresh_cpu_usage();
 }
 
 // ==========================================
@@ -48,11 +49,22 @@ pub fn get_usage(system: &System) -> f32 {
 }
 
 /// Obtiene el porcentaje de uso por procesador lógico.
-pub fn get_usage_per_core(system: &System) -> Vec<f32> {
-    system.cpus().iter().map(|cpu| cpu.usage()).collect()
+pub fn get_usage_per_core(system: &System) -> impl Iterator<Item = f32> + '_ {
+    system.cpus().iter().map(|cpu| cpu.usage())
 }
 
-/// Obtiene las frecuencias reportadas en MHz.
-pub fn get_frequencies(system: &System) -> Vec<u64> {
-    system.cpus().iter().map(|cpu| cpu.frequency()).collect()
+pub fn refresh_frequencies(system: &mut System, frequencies: &mut Vec<u64>) {
+    system.refresh_cpu_frequency();
+    frequencies.clear();
+    frequencies.extend(system.cpus().iter().map(|cpu| cpu.frequency()));
+}
+
+pub fn info(system: &System) -> CpuInfo {
+    CpuInfo {
+        brand: get_brand(system).map(str::to_owned),
+        vendor: get_vendor(system).map(str::to_owned),
+        architecture: get_architecture(),
+        physical_cores: get_physical_cores().ok(),
+        logical_cores: get_logical_cores(system),
+    }
 }
