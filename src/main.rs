@@ -1,13 +1,21 @@
 mod collectors;
 mod models;
 mod services;
+mod ui;
 
 use models::metrics::SystemMetrics;
 use services::monitor::SystemMonitor;
 use std::thread;
 use std::time::Instant;
 
-fn main() {
+fn main() -> eframe::Result {
+    if std::env::args_os().skip(1).any(|arg| arg == "--console") {
+        run_console();
+    }
+    ui::run()
+}
+
+fn run_console() -> ! {
     let mut monitor = SystemMonitor::new().expect("Error al inicializar RustMonitor");
     let info = &monitor.info;
     println!("========== RUSTMONITOR ==========");

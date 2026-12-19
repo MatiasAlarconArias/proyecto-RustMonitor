@@ -4,11 +4,11 @@ Proyecto educativo nativo de Windows en Rust 2024 y Cargo para jugar con un moni
 
 ## Estado y arquitectura
 
-- src/main.rs imprime por consola cada segundo. Conserva CPU en porcentaje y RAM en GiB salvo petición expresa.
+- src/main.rs abre la interfaz por defecto o imprime cada segundo con --console. Conserva CPU en porcentaje y RAM en GiB salvo petición expresa.
 - src/collectors/ contiene CPU global y lógica, información estática y frecuencias, RAM, capacidad de discos, red en B/s, procesos por CPU, GPU por adaptador y temperaturas disponibles. Evita imprimir desde los collectors.
 - En Windows la GPU suma motores y la memoria gráfica local usada corresponde al proceso. Respeta N/D cuando falten datos. Consulta [arquitectura e intervalos](docs/ARCHITECTURE.md).
 - src/models/ contiene los datos compartidos. src/services/ coordina plazos y conserva la última muestra con SystemMonitor.
-- Reserva src/ui/ para eframe, egui y egui_plot, src/utils/ para utilidades compartidas, tests/ para integración y assets/ para recursos. Crea módulos solo cuando sean necesarios y deja las carpetas vacías sin relleno.
+- src/ui/ contiene la aplicación eframe y la vista egui. Reserva src/utils/ para utilidades compartidas, tests/ para integración y assets/ para recursos. Crea módulos solo cuando sean necesarios y deja las carpetas vacías sin relleno.
 
 ## Desarrollo
 
@@ -20,8 +20,8 @@ Proyecto educativo nativo de Windows en Rust 2024 y Cargo para jugar con un moni
 
 ## Verificación obligatoria
 
-Antes y después de cambios en Rust, ejecuta `cargo fmt --check`, `cargo check`, `cargo clippy`, `cargo test` y `cargo build --release`. Conserva pruebas y cubre lógica nueva con muestras controladas o relaciones como RAM usada menor o igual a total. Para cambios de consola ejecuta `cargo run`, observa dos muestras consecutivas como mínimo y detén el proceso. Informa resultados, advertencias, fallos y verificaciones pendientes. Evita afirmar mejoras sin mediciones.
+Antes y después de cambios en Rust, ejecuta `cargo fmt --check`, `cargo check`, `cargo clippy`, `cargo test` y `cargo build --release`. Conserva pruebas y cubre lógica nueva con muestras controladas o relaciones como RAM usada menor o igual a total. Para cambios de consola ejecuta `cargo run -- --console`, observa dos muestras consecutivas como mínimo y detén el proceso. Para cambios de interfaz, verifica apertura, métricas, redimensionamiento y cierre del proceso con `cargo run`. Informa resultados, advertencias, fallos y verificaciones pendientes. Evita afirmar mejoras sin mediciones.
 
 ## Roadmap
 
-Modelos y muestreo independiente implementados. Siguiente etapa de interfaz y dashboard, seguida por gráficos, consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).
+Primera interfaz y muestreo independiente implementados. Siguiente etapa de dashboard gaming, seguida por gráficos, consumo propio, juego activo, FPS, diagnóstico, alertas, benchmarks, distribución y overlay opcional. Mantén actualizado el [estado de las 15 etapas](docs/ROADMAP.md).

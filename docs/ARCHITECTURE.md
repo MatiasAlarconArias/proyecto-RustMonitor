@@ -2,7 +2,7 @@
 
 Los módulos de `src/collectors` consultan sysinfo. Los tipos de `src/models/metrics.rs` guardan valores propios, sin referencias a procesos o adaptadores que pueden desaparecer al refrescar. `SystemMonitor` en `src/services/monitor.rs` es dueño de las instancias y de una sola muestra acumulada.
 
-`main` duerme hasta `next_update()`, llama a `update(&mut self)` e imprime el préstamo `&SystemMetrics`. Rust impide modificar el monitor mientras se siga usando ese préstamo. La consulta es síncrona. Cada recurso mantiene su último valor entre lecturas.
+En modo `--console`, el hilo principal duerme hasta `next_update()`, llama a `update(&mut self)` e imprime el préstamo `&SystemMetrics`. Rust impide modificar el monitor mientras se siga usando ese préstamo. La consulta es síncrona. Cada recurso mantiene su último valor entre lecturas.
 
 | Intervalo | Lectura |
 |---|---|
@@ -22,8 +22,14 @@ Los plazos usan Instant y Duration. El despertar sigue el reloj de CPU porque lo
 - Los bytes se dividen por 2³⁰ para obtener GiB. La capacidad de disco no mide actividad de E/S. En red se dividen los bytes de cada interfaz por los segundos reales entre actualizaciones.
 - Option representa campos ausentes. Una lista vacía se presenta como N/D. Los sensores sin lectura se omiten. Si falla la inicialización de una fuente opcional, queda desactivada hasta reiniciar.
 
-## Interfaz prevista
+## Interfaz nativa
 
-Mover el servicio a un único hilo de muestreo y compartir la última muestra propia con la interfaz mediante un intercambio acotado. Pedir repintado al llegar datos o por interacción. Evitar esperas y animaciones continuas en el hilo gráfico.
+Por defecto, `src/ui/app.rs` inicia eframe en el hilo principal. Un único hilo de muestreo crea y conserva SystemMonitor. El préstamo de SystemMetrics termina en ese hilo. `Snapshot` en `dashboard.rs` extrae CPU, RAM y capacidades por adaptador. Copia los nombres de las GPU para que sigan siendo válidos después de refrescar sysinfo.
+
+El cierre `move` transfiere al hilo sus valores propios. Rust exige `Send` para mover valores entre hilos y `Sync` para compartir referencias desde varios hilos. `Arc` comparte la propiedad del buzón. `Mutex` sincroniza el acceso a un solo `Option<Snapshot>`. Cada publicación sustituye la anterior y solicita un repintado después de soltar el bloqueo. La ventana usa `try_lock` y `take` para mover la muestra disponible. Si el buzón está ocupado, sigue mostrando la última lectura.
+
+El canal de cierre permite esperar con `recv_timeout` hasta el próximo plazo del servicio. Al destruir la aplicación se descarta el emisor y se interrumpe la espera. Si hay una consulta en curso, termina antes de salir. Tras retornar de `run_native`, `join` espera la finalización del hilo.
+
+## Siguiente etapa
 
 En el segundo monitor, usar una ventana oscura, compacta y redimensionable con cifras grandes de CPU, GPU global, RAM, VRAM y temperaturas. Debajo, mostrar procesos, consumo propio y gráficos simples con historial limitado. Incluir FPS y frametime cuando exista una fuente validada.
