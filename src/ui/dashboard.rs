@@ -95,41 +95,56 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, ch
                             ui.label(if sample.is_none() {
                                 "Preparando la primera muestra…"
                             } else {
-                                "Métricas N/D"
+                                "No se pudo iniciar el monitor"
                             })
                         });
                         return;
                     };
                     let width = ui.available_width();
-                    let split = width >= TWO_COLUMNS;
-                    let w = if split {
-                        (width - 2. * pad - GAP) / 2.
-                    } else {
-                        width - 2. * pad
-                    };
+                    let full = width - 2. * pad;
+                    let split = width >= TWO_COLUMNS && !gpus.is_empty();
+                    let w = if split { (full - GAP) / 2. } else { full };
                     let inner = w - 2. * pad;
-                    let small = inner < COMPACT;
                     let (cols, threads) = thread_grid(logical.len(), inner);
-                    let graphs = if small { 304. } else { 162. };
-                    let stats = summary_height(inner);
-                    let cpu_h = 2. * pad + 48. + stats + 16. + graphs + 46. + threads as f32 * 38.;
-                    let gpu_h =
-                        2. * pad + 48. + stats + 16. + graphs + if small { 116. } else { 74. };
-                    let top_h = if split { cpu_h.max(gpu_h) } else { cpu_h };
-                    let adapter_h = if split && gpus.len() <= 1 {
-                        top_h
-                    } else {
-                        gpu_h
+                    let graphs = graph_height(inner, &charts.cpu, &charts.cpu_temp);
+                    let cpu_h = 2. * pad
+                        + 64.
+                        + summary_height(inner)
+                        + graphs
+                        + if logical.is_empty() {
+                            0.
+                        } else {
+                            46. + threads as f32 * 38.
+                        };
+                    let gpu_height = |g: &GpuSnapshot| {
+                        let h = charts
+                            .gpu(&g.pci)
+                            .map_or(0., |c| graph_height(inner, &c.usage, &c.temperature));
+                        2. * pad + gpu_details_start(inner, g) + h
                     };
-                    let gpu_total = (adapter_h + GAP) * gpus.len().max(1) as f32 - GAP;
+                    let gpu_total = gpus.iter().map(gpu_height).sum::<f32>()
+                        + GAP * gpus.len().saturating_sub(1) as f32;
                     let top = if split {
-                        top_h.max(gpu_total)
+                        cpu_h.max(gpu_total)
                     } else {
-                        top_h + GAP + gpu_total
+                        cpu_h + gpu_total + if gpus.is_empty() { 0. } else { GAP }
                     };
-                    let lower = if small { 368. } else { 324. };
-                    let height =
-                        2. * pad + top + GAP + if split { lower } else { lower * 2. + GAP };
+                    let top_h = if split && gpus.len() == 1 { top } else { cpu_h };
+                    let has_ram = ram.is_some() || available_gib.is_some() || charts.ram.has_data();
+                    let has_list = !top_cpu.is_empty() || !top_ram.is_empty();
+                    let both = width >= TWO_COLUMNS && has_ram && has_list;
+                    let lower_w = if both { (full - GAP) / 2. } else { full };
+                    let lower = if lower_w - 2. * pad < COMPACT {
+                        368.
+                    } else {
+                        324.
+                    };
+                    let rows = if both {
+                        1
+                    } else {
+                        usize::from(has_ram) + usize::from(has_list)
+                    };
+                    let height = 2. * pad + top + (lower + GAP) * rows as f32;
                     let (page, _) =
                         ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
                     let left = pad;
@@ -139,50 +154,43 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, ch
                     if ui.is_rect_visible(cpu_rect) {
                         cpu_panel(ui, cpu_rect, live, charts, cols, graphs);
                     }
-                    let gpu_y = if split { pad } else { pad + top_h + GAP };
-                    for i in 0..gpus.len().max(1) {
-                        let r = card(
-                            ui,
-                            area(
-                                page,
-                                right,
-                                gpu_y + i as f32 * (adapter_h + GAP),
-                                w,
-                                adapter_h,
-                            ),
-                            pad,
-                        );
+                    let mut gpu_y = if split { pad } else { pad + top_h + GAP };
+                    for gpu in gpus {
+                        let h = if split && gpus.len() == 1 {
+                            top
+                        } else {
+                            gpu_height(gpu)
+                        };
+                        let r = card(ui, area(page, right, gpu_y, w, h), pad);
                         if ui.is_rect_visible(r) {
-                            let gpu = gpus.get(i);
-                            ui.push_id(("gpu", gpu.map(|g| &g.pci)), |ui| {
-                                gpu_panel(ui, r, gpu, charts)
-                            });
+                            ui.push_id(("gpu", &gpu.pci), |ui| gpu_panel(ui, r, gpu, charts));
+                        }
+                        gpu_y += h + GAP;
+                    }
+                    if has_ram {
+                        let r = card(ui, area(page, left, bottom, lower_w, lower), pad);
+                        if ui.is_rect_visible(r) {
+                            ram_panel(ui, r, *ram, *available_gib, &charts.ram);
                         }
                     }
-                    let r = card(ui, area(page, left, bottom, w, lower), pad);
-                    if ui.is_rect_visible(r) {
-                        ram_panel(ui, r, *ram, *available_gib, &charts.ram);
+                    if has_list {
+                        let x = if both { left + lower_w + GAP } else { left };
+                        let y = if !both && has_ram {
+                            bottom + lower + GAP
+                        } else {
+                            bottom
+                        };
+                        let list = card(ui, area(page, x, y, lower_w, lower), pad);
+                        process_table::show(
+                            ui,
+                            list,
+                            top_cpu,
+                            top_ram,
+                            logical.len(),
+                            ram.map(|v| v.1),
+                            by_ram,
+                        );
                     }
-                    let list = card(
-                        ui,
-                        area(
-                            page,
-                            right,
-                            if split { bottom } else { bottom + lower + GAP },
-                            w,
-                            lower,
-                        ),
-                        pad,
-                    );
-                    process_table::show(
-                        ui,
-                        list,
-                        top_cpu,
-                        top_ram,
-                        logical.len(),
-                        ram.map(|v| v.1),
-                        by_ram,
-                    );
                 });
         });
 }
@@ -262,37 +270,24 @@ fn cpu_panel(
         return;
     };
     let inner = cpu_rect.width();
-    let mut header = cpu_rect;
-    if inner >= COMPACT {
-        header.max.x -= 109.;
-        label(
-            ui,
-            area(cpu_rect, inner - 101., 0., 101., 28.),
-            "Potencia   N/D",
-            LABEL,
-            MUTED,
-        );
-    }
-    device_header(ui, header, Icon::Cpu, "CPU", brand);
-    let freq = mhz.map_or_else(nd, |v| format!("{:.2} GHz", v / 1000.));
+    device_header(ui, cpu_rect, Icon::Cpu, "CPU", brand);
+    let freq = mhz.map(|v| format!("{:.2} GHz", v / 1000.));
     summary(
         ui,
         cpu_rect,
         CPU,
         *cpu,
         &[
-            (
-                "Temperatura",
-                cpu_temp.map_or_else(nd, |v| format!("{v:.0} °C")),
-                TEMP,
-            ),
+            ("Temperatura", cpu_temp.map(|v| format!("{v:.0} °C")), TEMP),
             ("Frec. media", freq, TEXT),
-            ("Frec. máx.", nd(), TEXT),
         ],
     );
     let y = 64. + summary_height(inner);
     let chart_rect = area(cpu_rect, 0., y, inner, graphs);
     graph_pair(ui, chart_rect, &charts.cpu, &charts.cpu_temp, CPU);
+    if logical.is_empty() {
+        return;
+    }
     let info = area(cpu_rect, 0., y + graphs + 14., inner, 22.);
     label(
         ui,
@@ -301,16 +296,15 @@ fn cpu_panel(
         14.,
         TEXT,
     );
-    let cores = physical.map_or_else(nd, |v| v.to_string());
-    let count = if logical.is_empty() {
-        nd()
-    } else {
-        logical.len().to_string()
-    };
+    let count = logical.len();
+    let counts = physical.map_or_else(
+        || format!("{count} lógicos"),
+        |p| format!("{p} físicos  ·  {count} lógicos"),
+    );
     ui.painter().text(
         info.right_center(),
         egui::Align2::RIGHT_CENTER,
-        format!("{cores} físicos  ·  {count} lógicos"),
+        counts,
         egui::FontId::proportional(13.),
         MUTED,
     );
@@ -324,35 +318,53 @@ fn cpu_panel(
             32.,
         );
         let valid = (0.0..=100.0).contains(&value);
-        let usage = if valid { format!("{value:.0}%") } else { nd() };
+        if !valid {
+            continue;
+        }
         label(
             ui,
             area(cell, 0., 0., cell.width(), 16.),
-            &format!("L{}  {usage}", i + 1),
+            &format!("L{}  {value:.0}%", i + 1),
             12.,
             MUTED,
         );
-        if valid {
-            bar(ui, area(cell, 0., 21., cell.width(), 6.), value / 100., CPU);
-        }
+        bar(ui, area(cell, 0., 21., cell.width(), 6.), value / 100., CPU);
     }
 }
 
-fn gpu_panel(ui: &mut Ui, r: Rect, gpu: Option<&GpuSnapshot>, charts: &Charts) {
+fn gpu_details_start(inner: f32, gpu: &GpuSnapshot) -> f32 {
+    let d = gpu.readings;
+    let main = d.usage_percent.is_some()
+        || d.temperature_c.is_some()
+        || d.clock_mhz.is_some()
+        || d.memory_clock_mhz.is_some();
+    let extras = usize::from(d.power_w.is_some())
+        + usize::from(d.fan_rpm.is_some())
+        + usize::from(d.memory_gib.is_some() || gpu.total.is_some());
+    48. + if main {
+        summary_height(inner) + 16.
+    } else {
+        0.
+    } + match extras {
+        0 => 0.,
+        3 if inner < COMPACT => 116.,
+        _ => 68.,
+    }
+}
+
+fn gpu_panel(ui: &mut Ui, r: Rect, gpu: &GpuSnapshot, charts: &Charts) {
     let inner = r.width();
     let small = inner < COMPACT;
-    let y = 64. + summary_height(inner);
-
-    let data = gpu.map(|g| g.readings).unwrap_or_default();
+    let data = gpu.readings;
     device_header(
         ui,
         r,
         Icon::Gpu,
         "GPU",
-        gpu.and_then(|g| g.name.as_deref()).unwrap_or("N/D"),
+        gpu.name.as_deref().unwrap_or_default(),
     );
-    let unit = |n: Option<u32>, u: &str| n.map_or_else(nd, |n| format!("{n} {u}"));
-    summary(
+    let unit = |n: Option<u32>, u: &str| n.map(|n| format!("{n} {u}"));
+    let y = summary(
         ui,
         r,
         GPU,
@@ -363,35 +375,49 @@ fn gpu_panel(ui: &mut Ui, r: Rect, gpu: Option<&GpuSnapshot>, charts: &Charts) {
             ("Memoria", unit(data.memory_clock_mhz, "MHz"), TEXT),
         ],
     );
-    let vram = data.memory_gib.map_or_else(
-        || {
-            gpu.and_then(|g| g.total)
-                .map_or_else(nd, |t| format!("N/D / {t:.2} GiB"))
-        },
-        |(u, t)| format!("{u:.2} / {t:.2} GiB"),
-    );
-    let power = data.power_w.map_or_else(nd, |v| format!("{v:.1} W"));
-    let fan = unit(data.fan_rpm, "RPM");
-    let fields = [("Potencia", power), ("Ventilador", fan), ("VRAM", vram)];
-    for (index, (name, value)) in fields.iter().enumerate() {
-        let (x, dy, width) = if small && index == 2 {
+    let vram = data
+        .memory_gib
+        .map(|(u, t)| format!("{u:.2} / {t:.2} GiB"))
+        .or_else(|| gpu.total.map(|t| format!("{t:.2} GiB")));
+    let power = data.power_w.map(|v| format!("{v:.1} W"));
+    let fields = [
+        ("Potencia", power),
+        ("Ventilador", unit(data.fan_rpm, "RPM")),
+        (
+            if data.memory_gib.is_some() {
+                "VRAM"
+            } else {
+                "VRAM total"
+            },
+            vram,
+        ),
+    ];
+    let n = fields.iter().filter(|f| f.1.is_some()).count();
+    for (i, (key, value)) in fields
+        .iter()
+        .filter_map(|(k, v)| v.as_deref().map(|v| (*k, v)))
+        .enumerate()
+    {
+        let (x, dy, w) = if n == 3 && small && i == 2 {
             (0., 54., inner)
         } else {
-            let step = inner * if small { 0.5 } else { 0.30 };
+            let step = if n == 3 {
+                inner * if small { 0.5 } else { 0.30 }
+            } else {
+                inner / n as f32
+            };
             (
-                index as f32 * step,
+                i as f32 * step,
                 0.,
-                if index == 2 { inner - 2. * step } else { step },
+                if i == 2 { inner - 2. * step } else { step },
             )
         };
-        metric(ui, area(r, x, y + dy, width, 48.), name, value, TEXT);
+        metric(ui, area(r, x, y + dy, w, 48.), key, value, TEXT);
     }
-    let start = y + if small { 116. } else { 68. };
-
-    let Some(series) = gpu.and_then(|g| charts.gpu(&g.pci)) else {
+    let start = gpu_details_start(inner, gpu);
+    let Some(series) = charts.gpu(&gpu.pci) else {
         return;
     };
-
     graph_pair(
         ui,
         area(r, 0., start, inner, r.height() - start),
@@ -411,30 +437,53 @@ fn ram_panel(
     let inner = r.width();
     let small = inner < COMPACT;
     heading(ui, area(r, 0., 0., inner, 28.), Icon::Ram, "RAM");
-    let amount = ram.map_or_else(nd, |(u, t)| format!("{u:.1} / {t:.1} GiB"));
-    let pct = ram_percent(ram).map_or_else(nd, |v| format!("{v:.0} %"));
-    let free = available_gib.map_or_else(nd, |v| format!("{v:.2} GiB"));
-    label(
-        ui,
-        area(r, 0., 42., if small { inner } else { inner * 0.53 }, 52.),
-        &amount,
-        38.,
-        TEXT,
-    );
-    let x = if small { 0. } else { inner * 0.54 };
-    let yy = if small { 100. } else { 44. };
-    let step = (inner - x) * 0.42;
-    metric(ui, area(r, x, yy, step, 48.), "Uso", &pct, RAM);
-    metric(
-        ui,
-        area(r, x + step, yy, inner - x - step, 48.),
-        "Disponible",
-        &free,
-        TEXT,
-    );
+    let mut start = 42.;
+    if let Some((u, t)) = ram {
+        label(
+            ui,
+            area(r, 0., 42., if small { inner } else { inner * 0.53 }, 52.),
+            &format!("{u:.1} / {t:.1} GiB"),
+            38.,
+            TEXT,
+        );
+        if small {
+            start = 100.;
+        }
+    }
+    let x = if small || ram.is_none() {
+        0.
+    } else {
+        inner * 0.54
+    };
+    let mut offset = x;
+    if let Some(pct) = ram_percent(ram) {
+        let step = (inner - x) * if available_gib.is_some() { 0.42 } else { 1. };
+        metric(
+            ui,
+            area(r, x, start, step, 48.),
+            "Uso",
+            &format!("{pct:.0} %"),
+            RAM,
+        );
+        offset += step;
+    }
+    if let Some(free) = available_gib {
+        metric(
+            ui,
+            area(r, offset, start, inner - offset, 48.),
+            "Disponible",
+            &format!("{free:.2} GiB"),
+            TEXT,
+        );
+    }
+    let chart_y = if ram.is_some() || available_gib.is_some() {
+        start + 68.
+    } else {
+        42.
+    };
     series.show(
         ui,
-        area(r, 0., yy + 68., inner, r.height() - yy - 68.),
+        area(r, 0., chart_y, inner, r.height() - chart_y),
         "Uso de RAM",
         RAM,
     );
@@ -461,10 +510,6 @@ fn ignores_ambiguous_sensors() {
     );
 }
 
-fn nd() -> String {
-    "N/D".into()
-}
-
 fn device_header(ui: &Ui, r: Rect, icon: Icon, name: &str, model: &str) {
     heading(ui, area(r, 0., 0., 88., 28.), icon, name);
     label(
@@ -481,33 +526,60 @@ fn summary(
     r: Rect,
     color: Color32,
     usage: Option<f32>,
-    fields: &[(&str, String, Color32); 3],
-) {
-    let small = r.width() < COMPACT;
-    let step = if small {
-        r.width() / 2.
-    } else {
-        r.width() * 0.24
-    };
-    let hero = if small { step } else { r.width() - 3. * step };
-    label(
-        ui,
-        area(r, 0., 44., hero - 6., 54.),
-        &usage.map_or_else(nd, |v| format!("{v:.0} %")),
-        HERO,
-        if usage.is_some() { color } else { QUIET },
-    );
-    for (i, (key, value, tint)) in fields.iter().enumerate() {
-        let (x, y) = if small && i > 0 {
-            ((i - 1) as f32 * step, 108.)
-        } else {
-            (hero + i as f32 * step, 48.)
-        };
-        metric(ui, area(r, x, y, step, 48.), key, value, *tint);
+    fields: &[(&str, Option<String>, Color32)],
+) -> f32 {
+    let n = fields.iter().filter(|f| f.1.is_some()).count() + usize::from(usage.is_some());
+    if n == 0 {
+        return 48.;
+    }
+    let cols = if r.width() < COMPACT { n.min(2) } else { n };
+    let step = r.width() / cols as f32;
+    if let Some(v) = usage {
+        label(
+            ui,
+            area(r, 0., 44., step - 6., 54.),
+            &format!("{v:.0} %"),
+            HERO,
+            color,
+        );
+    }
+    let mut i = usize::from(usage.is_some());
+    for (key, value, tint) in fields {
+        if let Some(value) = value {
+            metric(
+                ui,
+                area(
+                    r,
+                    (i % cols) as f32 * step,
+                    48. + (i / cols) as f32 * 60.,
+                    step,
+                    48.,
+                ),
+                key,
+                value,
+                *tint,
+            );
+            i += 1;
+        }
+    }
+    64. + summary_height(r.width())
+}
+
+fn graph_height(inner: f32, usage: &Series, temp: &Series) -> f32 {
+    match (usage.has_data(), temp.has_data()) {
+        (false, false) => 0.,
+        (true, true) if inner < COMPACT => 304.,
+        _ => 162.,
     }
 }
 
-fn graph_pair(ui: &mut Ui, r: Rect, usage: &Series, temp: &Series, color: egui::Color32) {
+fn graph_pair(ui: &mut Ui, r: Rect, usage: &Series, temp: &Series, color: Color32) {
+    match (usage.has_data(), temp.has_data()) {
+        (false, false) => return,
+        (true, false) => return usage.show(ui, r, "Uso", color),
+        (false, true) => return temp.show(ui, r, "Temperatura", TEMP),
+        _ => {}
+    }
     let (a, b) = if r.width() < COMPACT {
         let h = (r.height() - 14.) / 2.;
         (
@@ -552,6 +624,21 @@ fn binary_rates() {
 mod tests {
     use super::*;
     use crate::models::metrics::GpuMetrics;
+
+    #[test]
+    fn hides_empty_charts_but_keeps_zero() {
+        let mut usage = Series::default();
+        let mut temp = Series::default();
+        let now = std::time::Instant::now();
+        temp.record(now, None);
+        assert_eq!(graph_height(320., &usage, &temp), 0.);
+        usage.record(now, Some(0.));
+        assert_eq!(graph_height(320., &usage, &temp), 162.);
+        temp.record(now + std::time::Duration::from_secs(1), Some(40.));
+        assert_eq!(graph_height(320., &usage, &temp), 304.);
+        temp.record(now + std::time::Duration::from_secs(62), None);
+        assert_eq!(graph_height(320., &usage, &temp), 162.);
+    }
 
     #[test]
     fn missing_data_is_distinct_from_idle_cpu() {

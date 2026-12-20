@@ -13,7 +13,7 @@ La vista principal reúne cuatro secciones. La disponibilidad de cada dato depen
 | RAM | Porcentaje utilizado, memoria usada, disponible y total en GiB y gráfico de utilización. |
 | Top 5 aplicaciones por RAM | Nombre, memoria y barra de consumo en orden descendente. Solo se agruparán procesos si se puede identificar la aplicación de forma fiable. En caso de duda se mostrarán por separado. |
 
-Las métricas sin una lectura fiable mostrarán N/D. El muestreo seguirá en segundo plano, con historiales limitados y renderizado bajo demanda.
+La ventana oculta las métricas sin lectura y los gráficos sin puntos. Una sola curva ocupa todo el ancho. El muestreo seguirá en segundo plano, con historiales limitados y renderizado bajo demanda.
 
 ## Puesta en marcha
 
@@ -40,7 +40,7 @@ El dashboard se adapta a una o dos columnas. Muestra modelo, uso global y frecue
 
 El Top 5 por RAM muestra cada tres segundos las aplicaciones que más RAM consumen. El número entre paréntesis indica cuántos procesos se agruparon. Cada barra compara el consumo con el de la primera fila. El porcentaje se calcula respecto de la RAM total. Solo se suman procesos relacionados por parentesco con la misma ruta absoluta del ejecutable y tiempos de inicio compatibles. Las instancias independientes pueden aparecer por separado. Pulsa CPU para ver los cinco procesos con mayor uso de procesador y RAM para volver al ranking de aplicaciones. La CPU de cada proceso se expresa sobre la capacidad del equipo. En consola, el 100 % equivale a un procesador lógico. Pasa el cursor sobre un nombre truncado para leerlo completo.
 
-En tarjetas NVIDIA compatibles, el dashboard consulta NVML cada segundo para mostrar uso de GPU, temperatura, frecuencias gráfica y de memoria, potencia, velocidad del primer ventilador y VRAM usada y total. Cada dato depende del controlador. Si falta NVML o una consulta falla, las lecturas afectadas muestran N/D. La consola conserva la suma de motores y la memoria local del proceso.
+En tarjetas NVIDIA compatibles, el dashboard consulta NVML cada segundo para mostrar uso de GPU, temperatura, frecuencias gráfica y de memoria, potencia, velocidad del primer ventilador y VRAM usada y total. Cada dato depende del controlador. Si falta NVML o una consulta falla, se ocultan las métricas afectadas. La consola conserva la suma de motores y la memoria local del proceso.
 
 La consola muestra cada segundo CPU global y por procesador lógico, frecuencias, RAM, capacidad de discos, tasas de red, cinco procesos por CPU, GPU por adaptador y sensores disponibles. El ranking tarda tres segundos en aparecer. N/D indica una lectura ausente o todavía en preparación.
 

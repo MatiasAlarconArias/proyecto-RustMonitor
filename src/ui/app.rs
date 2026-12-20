@@ -73,7 +73,7 @@ fn collect(ctx: egui::Context, latest: Latest, stop: mpsc::Receiver<()>) {
         .as_deref()
         .map(str::trim)
         .filter(|v| !v.is_empty())
-        .unwrap_or("N/D")
+        .unwrap_or_default()
         .into();
     let physical = monitor.info.physical_cores;
     loop {

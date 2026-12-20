@@ -47,8 +47,12 @@ impl Series {
         }
     }
 
+    pub fn has_data(&self) -> bool {
+        !self.points.is_empty()
+    }
+
     pub fn show(&self, ui: &mut Ui, rect: Rect, name: &str, color: Color32) {
-        if !ui.is_rect_visible(rect) {
+        if !self.has_data() || !ui.is_rect_visible(rect) {
             return;
         }
         let temp = color == TEMP;
@@ -87,16 +91,6 @@ impl Series {
             12.,
             MUTED,
         );
-        if self.points.is_empty() {
-            ui.painter().text(
-                graph.center(),
-                egui::Align2::CENTER_CENTER,
-                "N/D",
-                egui::FontId::proportional(14.),
-                MUTED,
-            );
-            return;
-        }
         let ui = &mut ui.new_child(UiBuilder::new().id_salt(name).max_rect(graph));
         Plot::new((name, low.to_bits(), high.to_bits()))
             .width(graph.width())

@@ -30,7 +30,9 @@ pub fn show(
     let w = r.width();
     let small = w < 400.;
     let toggle = area(r, w - 54., 0., 54., 28.);
-    if ui
+    if ram.is_empty() || cpu.is_empty() {
+        *by_ram = !ram.is_empty();
+    } else if ui
         .put(
             toggle,
             egui::Button::new(if *by_ram { "CPU" } else { "RAM" })
@@ -50,7 +52,8 @@ pub fn show(
     };
     heading(ui, area(r, 0., 0., w - 64., 28.), Icon::Apps, title);
     let x = if small { w - 145. } else { w * 0.44 };
-    let end = w - 62.;
+    let has_percent = if *by_ram { total.is_some() } else { count > 0 };
+    let end = if has_percent { w - 62. } else { w };
     let head = area(r, 0., 42., w, 24.);
     label(
         ui,
@@ -60,17 +63,16 @@ pub fn show(
         MUTED,
     );
     label(ui, area(head, x, 0., 84., 24.), "Memoria", LABEL, MUTED);
-    label(
-        ui,
-        area(head, end, 0., 62., 24.),
-        if *by_ram { "% del total" } else { "CPU total" },
-        LABEL,
-        MUTED,
-    );
-    let n = if *by_ram { ram.len() } else { cpu.len() };
-    if n == 0 {
-        label(ui, area(r, 0., 90., w, 24.), "N/D", VALUE, MUTED);
+    if has_percent {
+        label(
+            ui,
+            area(head, end, 0., 62., 24.),
+            if *by_ram { "% del total" } else { "CPU total" },
+            LABEL,
+            MUTED,
+        );
     }
+    let n = if *by_ram { ram.len() } else { cpu.len() };
     let h = (r.height() - 70.) / 5.;
     for i in 0..n.min(5) {
         let (name, gib, percent) = if *by_ram {
@@ -100,26 +102,22 @@ pub fn show(
             14.,
             MUTED,
         );
-        label(
-            ui,
-            area(row, 22., 0., x - 30., line),
-            if name.is_empty() { "N/D" } else { &name },
-            15.,
-            TEXT,
-        );
+        label(ui, area(row, 22., 0., x - 30., line), &name, 15., TEXT);
         let mem = if gib >= 1. {
             format!("{gib:.2} GiB")
         } else {
             format!("{:.0} MiB", gib * 1024.)
         };
         label(ui, area(row, x, 0., 82., line), &mem, 15., TEXT);
-        label(
-            ui,
-            area(row, end, 0., 62., line),
-            &percent.map_or_else(|| "N/D".into(), |v| format!("{v:.1} %")),
-            15.,
-            TEXT,
-        );
+        if let Some(v) = percent {
+            label(
+                ui,
+                area(row, end, 0., 62., line),
+                &format!("{v:.1} %"),
+                15.,
+                TEXT,
+            );
+        }
         let track = if small {
             area(row, 22., h - 11., w - 22., 5.)
         } else {
@@ -128,7 +126,10 @@ pub fn show(
         let fraction = if *by_ram && ram[0].memory_gib > 0. {
             gib / ram[0].memory_gib
         } else {
-            percent.unwrap_or(0.) / 100.
+            let Some(value) = percent else {
+                continue;
+            };
+            value / 100.
         };
         bar(ui, track, fraction as f32, if *by_ram { RAM } else { CPU });
     }

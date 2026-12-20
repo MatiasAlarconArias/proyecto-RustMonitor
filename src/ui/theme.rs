@@ -6,7 +6,7 @@ const CARD: Color32 = Color32::from_rgb(29, 33, 41);
 pub const SURFACE: Color32 = Color32::from_rgb(37, 42, 51);
 pub const TEXT: Color32 = Color32::from_rgb(241, 242, 245);
 pub const MUTED: Color32 = Color32::from_rgb(160, 165, 177);
-pub const QUIET: Color32 = Color32::from_rgb(115, 121, 135);
+
 pub const CPU: Color32 = Color32::from_rgb(91, 169, 245);
 pub const GPU: Color32 = Color32::from_rgb(101, 205, 133);
 pub const RAM: Color32 = Color32::from_rgb(171, 139, 232);
@@ -79,13 +79,7 @@ pub fn metric(ui: &Ui, r: Rect, name: &str, value: &str, color: Color32) {
     );
     let w = r.width() - 14.;
     label(ui, area(r, 12., 0., w, 18.), name, LABEL, MUTED);
-    label(
-        ui,
-        area(r, 12., 20., w, 27.),
-        value,
-        VALUE,
-        if value == "N/D" { QUIET } else { color },
-    );
+    label(ui, area(r, 12., 20., w, 27.), value, VALUE, color);
 }
 
 pub fn bar(ui: &Ui, r: Rect, fraction: f32, color: Color32) {
