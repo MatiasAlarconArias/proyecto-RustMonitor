@@ -178,6 +178,7 @@ impl SystemMonitor {
     fn update_temperatures(&mut self) {
         if let Some(list) = &mut self.components {
             temperature::refresh(list);
+            self.metrics.sensor_time = Some(Instant::now());
             self.metrics.temperatures_c = Arc::new(
                 temperature::get_temperatures(list)
                     .map(|(name, c)| (name.to_owned(), c))

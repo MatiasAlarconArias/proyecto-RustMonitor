@@ -35,6 +35,7 @@ pub struct GpuReadings {
     pub memory_gib: Option<(f64, f64)>,
     pub temperature_c: Option<u32>,
     pub clock_mhz: Option<u32>,
+    pub memory_clock_mhz: Option<u32>,
     pub power_w: Option<f64>,
     pub fan_rpm: Option<u32>,
 }
@@ -75,6 +76,7 @@ pub struct SystemMetrics {
     pub disks: Arc<Vec<DiskCapacity>>,
     pub gpus: Vec<GpuMetrics>,
     pub networks: Vec<NetworkMetrics>,
+    pub sensor_time: Option<std::time::Instant>,
     pub temperatures_c: Arc<Vec<(String, f32)>>,
     pub top_ram: Arc<Vec<ApplicationMemory>>,
     pub top_cpu: Arc<Vec<ProcessMetrics>>,

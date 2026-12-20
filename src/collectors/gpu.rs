@@ -31,6 +31,7 @@ fn read(nvml: &Nvml, pci: &sysinfo::PCI) -> Option<GpuReadings> {
             .and_then(|m| memory(m.used, m.total)),
         temperature_c: device.temperature(TemperatureSensor::Gpu).ok(),
         clock_mhz: device.clock_info(Clock::Graphics).ok(),
+        memory_clock_mhz: device.clock_info(Clock::Memory).ok(),
         power_w: device.power_usage().ok().map(|mw| f64::from(mw) / 1000.0),
         fan_rpm: device.fan_speed_rpm(0).ok(),
     })

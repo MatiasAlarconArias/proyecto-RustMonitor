@@ -1,5 +1,7 @@
+use super::theme::*;
 use crate::models::history::{History, LIMIT, Sample, WINDOW};
-use egui_plot::{GridMark, Line, Plot, PlotPoint, Points};
+use egui::{Color32, Rect, Stroke, Ui, UiBuilder};
+use egui_plot::{Line, Plot, PlotPoint, Points};
 use std::time::Instant;
 
 pub struct Series {
@@ -20,6 +22,10 @@ impl Default for Series {
 
 impl Series {
     pub fn record(&mut self, now: Instant, value: Option<f32>) {
+        self.record_interval(now, value, 2);
+    }
+
+    pub fn record_interval(&mut self, now: Instant, value: Option<f32>, gap_seconds: u64) {
         if !self.history.push(Sample { at: now, value }) {
             return;
         }
@@ -31,8 +37,8 @@ impl Series {
                 previous = None;
                 continue;
             };
-            // El servicio toma una muestra por segundo. Cortar la curva si falta un ciclo.
-            if previous.is_none_or(|at| sample.at.duration_since(at).as_secs() >= 2) {
+            // Cortar la curva si falta un ciclo.
+            if previous.is_none_or(|at| sample.at.duration_since(at).as_secs() >= gap_seconds) {
                 self.starts.push(self.points.len());
             }
             self.points
@@ -41,38 +47,75 @@ impl Series {
         }
     }
 
-    pub fn show(&self, ui: &mut egui::Ui, name: &str, color: egui::Color32) {
-        Plot::new(name)
-            .height(108.0)
-            .default_x_bounds(-WINDOW.as_secs_f64(), 0.0)
-            .default_y_bounds(0.0, 100.0)
+    pub fn show(&self, ui: &mut Ui, rect: Rect, name: &str, color: Color32) {
+        if !ui.is_rect_visible(rect) {
+            return;
+        }
+        let temp = color == TEMP;
+        let unit = if temp { "°C" } else { "%" };
+        let mut low = if temp { 20.0_f64 } else { 0. };
+        let mut high = 100.0_f64;
+        if temp {
+            for point in &self.points {
+                low = low.min((point.y / 20.).floor() * 20.);
+                high = high.max((point.y / 20.).ceil() * 20.);
+            }
+        }
+        let graph = area(rect, 47., 32., rect.width() - 50., rect.height() - 58.);
+        label(ui, area(rect, 0., 0., rect.width(), 20.), name, 15., TEXT);
+        for i in 0..=4 {
+            let k = i as f32 / 4.;
+            let y = graph.bottom() - graph.height() * k;
+            let x = graph.left() + graph.width() * k;
+            ui.painter()
+                .hline(graph.x_range(), y, Stroke::new(1., GRID));
+            ui.painter()
+                .vline(x, graph.y_range(), Stroke::new(1., GRID));
+            let value = low + (high - low) * f64::from(k);
+            ui.painter().text(
+                egui::pos2(graph.left() - 7., y),
+                egui::Align2::RIGHT_CENTER,
+                format!("{value:.0} {unit}"),
+                egui::FontId::proportional(12.),
+                MUTED,
+            );
+        }
+        label(
+            ui,
+            area(rect, rect.width() - 77., rect.height() - 17., 77., 17.),
+            "Últimos 60 s",
+            12.,
+            MUTED,
+        );
+        if self.points.is_empty() {
+            ui.painter().text(
+                graph.center(),
+                egui::Align2::CENTER_CENTER,
+                "N/D",
+                egui::FontId::proportional(14.),
+                MUTED,
+            );
+            return;
+        }
+        let ui = &mut ui.new_child(UiBuilder::new().id_salt(name).max_rect(graph));
+        Plot::new((name, low.to_bits(), high.to_bits()))
+            .width(graph.width())
+            .height(graph.height())
+            .min_size(egui::Vec2::ZERO)
+            .default_x_bounds(-WINDOW.as_secs_f64(), 0.)
+            .default_y_bounds(low, high)
             .allow_zoom(false)
             .allow_scroll(false)
             .allow_drag(false)
+            .allow_double_click_reset(false)
             .allow_axis_zoom_drag(false)
             .allow_boxed_zoom(false)
             .show_background(false)
             .show_crosshair(false)
+            .show_axes(false)
+            .show_grid(false)
             .show_x(false)
             .show_y(false)
-            .x_grid_spacer(|_| {
-                (-3..=0)
-                    .map(|i| GridMark {
-                        value: WINDOW.as_secs_f64() * i as f64 / 3.,
-                        step_size: WINDOW.as_secs_f64() / 3.,
-                    })
-                    .collect()
-            })
-            .y_grid_spacer(|_| {
-                [0., 50., 100.]
-                    .map(|value| GridMark {
-                        value,
-                        step_size: 50.,
-                    })
-                    .to_vec()
-            })
-            .x_axis_formatter(|mark, _| format!("{:.0}s", mark.value))
-            .y_axis_formatter(|mark, _| format!("{:.0}%    ", mark.value))
             .show(ui, |plot| {
                 for (i, &start) in self.starts.iter().enumerate() {
                     let end = self.starts.get(i + 1).copied().unwrap_or(self.points.len());
@@ -80,7 +123,13 @@ impl Series {
                     if slice.len() == 1 {
                         plot.points(Points::new("", slice).color(color).radius(2.0));
                     } else {
-                        plot.line(Line::new("", slice).color(color).width(2.0));
+                        plot.line(
+                            Line::new("", slice)
+                                .color(color)
+                                .width(CURVE)
+                                .fill(low as f32)
+                                .fill_alpha(FILL),
+                        );
                     }
                 }
             });
@@ -88,26 +137,33 @@ impl Series {
 }
 
 #[derive(Default)]
+pub struct GpuCharts {
+    pub usage: Series,
+    pub temperature: Series,
+}
+
+#[derive(Default)]
 pub struct Charts {
+    pub cpu_temp: Series,
     pub cpu: Series,
     pub ram: Series,
-    gpus: std::collections::HashMap<sysinfo::PCI, Series>,
+    gpus: std::collections::HashMap<sysinfo::PCI, GpuCharts>,
 }
 
 impl Charts {
     pub fn record_gpus<'a>(
         &mut self,
         at: Instant,
-        readings: impl Iterator<Item = (&'a sysinfo::PCI, Option<u32>)>,
+        readings: impl Iterator<Item = (&'a sysinfo::PCI, Option<u32>, Option<u32>)>,
     ) {
-        for (pci, usage) in readings {
-            self.gpus
-                .entry(pci.clone())
-                .or_default()
-                .record(at, usage.map(|v| v as f32));
+        for (pci, usage, temperature) in readings {
+            let charts = self.gpus.entry(pci.clone()).or_default();
+            charts.usage.record(at, usage.map(|v| v as f32));
+            charts.temperature.record(at, temperature.map(|v| v as f32));
         }
         self.gpus.retain(|_, series| {
             series
+                .usage
                 .history
                 .samples()
                 .next_back()
@@ -115,8 +171,8 @@ impl Charts {
         });
     }
 
-    pub fn gpu(&self, pci: &sysinfo::PCI) -> Option<&Series> {
-        self.gpus.get(pci).filter(|s| !s.points.is_empty())
+    pub fn gpu(&self, pci: &sysinfo::PCI) -> Option<&GpuCharts> {
+        self.gpus.get(pci)
     }
 }
 
@@ -126,18 +182,24 @@ fn gpu_history_follows_pci_and_preserves_gaps() {
     let a = "0000:01:00.0".parse().unwrap();
     let b = "0000:02:00.0".parse().unwrap();
     let t = Instant::now();
-    charts.record_gpus(t, [(&a, Some(0)), (&b, Some(90))].into_iter());
+    charts.record_gpus(
+        t,
+        [(&a, Some(0), Some(42)), (&b, Some(90), None)].into_iter(),
+    );
     charts.record_gpus(
         t + std::time::Duration::from_secs(1),
-        [(&b, Some(80)), (&a, None)].into_iter(),
+        [(&b, Some(80), None), (&a, None, None)].into_iter(),
     );
-    assert_eq!(charts.gpu(&b).unwrap().points[1].y, 80.0);
+    assert_eq!(charts.gpu(&b).unwrap().usage.points[1].y, 80.0);
     charts.record_gpus(
         t + std::time::Duration::from_secs(2),
-        [(&a, Some(100))].into_iter(),
+        [(&a, Some(100), Some(56))].into_iter(),
     );
     assert!(charts.gpu(&b).is_none());
-    let series = charts.gpu(&a).unwrap();
+    let gpu = charts.gpu(&a).unwrap();
+    assert_eq!(gpu.temperature.starts, [0, 1]);
+    assert_eq!(gpu.temperature.points[1].y, 56.);
+    let series = &gpu.usage;
     assert_eq!(series.starts, [0, 1]);
     assert_eq!(series.points[0].y, 0.);
     assert_eq!(series.points[1].y, 100.);

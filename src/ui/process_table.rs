@@ -6,115 +6,132 @@ fn normalized(percent: f32, count: usize) -> Option<f32> {
     (count > 0 && percent.is_finite() && percent >= 0.0).then(|| percent / count as f32)
 }
 
+fn share(gib: f64, total: Option<f64>) -> Option<f64> {
+    let total = total?;
+    (total.is_finite() && total > 0. && gib.is_finite() && gib >= 0.).then(|| 100. * gib / total)
+}
+
+#[test]
+fn uses_total_ram_for_percent() {
+    assert_eq!(share(2., Some(16.)), Some(12.5));
+    assert_eq!(share(1., Some(0.)), None);
+    assert_eq!(share(1., None), None);
+}
+
 pub fn show(
     ui: &mut Ui,
+    r: egui::Rect,
     cpu: &[ProcessMetrics],
     ram: &[ApplicationMemory],
     count: usize,
+    total: Option<f64>,
     by_ram: &mut bool,
 ) {
-    card(ui, |ui| {
-        ui.horizontal(|ui| {
-            if *by_ram {
-                title(ui, "Top 5 apps", RAM);
-            } else {
-                title(ui, "Procesos", CPU);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.selectable_value(by_ram, true, text("RAM", 14.0, RAM));
-                ui.selectable_value(by_ram, false, text("CPU", 14.0, CPU));
-            });
-        });
-        ui.add_space(4.0);
-        if *by_ram {
-            show_ram(ui, ram);
-            return;
-        }
-        row(ui, "Nombre", "CPU total", "RAM", MUTED);
-        let list = cpu;
-        if list.is_empty() {
-            ui.label(text("N/D", 15.0, MUTED));
-        }
-        for p in list {
-            ui.separator();
-            let cpu = normalized(p.cpu_percent, count)
-                .map_or_else(|| "N/D".into(), |v| format!("{v:.1} %"));
-            row(
-                ui,
-                &p.name,
-                &cpu,
-                &format!("{:.0} MiB", p.memory_gib * 1024.0),
-                TEXT,
-            );
-        }
-        ui.add_space(4.0);
-        ui.label(text("CPU normalizada al total del equipo", 13.0, MUTED));
-    });
-}
-
-fn show_ram(ui: &mut Ui, apps: &[ApplicationMemory]) {
-    let Some(first) = apps.first() else {
-        ui.label(text("N/D", 15.0, MUTED));
-        return;
-    };
-    for (i, app) in apps.iter().enumerate() {
-        let name = if app.name.is_empty() {
-            "N/D"
-        } else {
-            &app.name
-        };
-        let label = if app.processes > 1 {
-            format!("{}. {name} ({})", i + 1, app.processes)
-        } else {
-            format!("{}. {name}", i + 1)
-        };
-        ui.horizontal(|ui| {
-            let width = (ui.available_width() - 98.0).max(1.0);
-            ui.allocate_ui(egui::vec2(width, 18.0), |ui| {
-                ui.set_width(width);
-                ui.add(egui::Label::new(text(&label, 14.0, TEXT)).truncate())
-                    .on_hover_text(label);
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(text(
-                    format!("{:.0} MiB", app.memory_gib * 1024.0),
-                    14.0,
-                    RAM,
-                ));
-            });
-        });
-        let (track, _) =
-            ui.allocate_exact_size(egui::vec2(ui.available_width(), 4.0), egui::Sense::hover());
-        ui.painter().rect_filled(track, 2, LINE);
-        if first.memory_gib > 0.0 {
-            let mut fill = track;
-            fill.set_width(track.width() * (app.memory_gib / first.memory_gib) as f32);
-            ui.painter().rect_filled(fill, 2, RAM);
-        }
+    let w = r.width();
+    let small = w < 400.;
+    let toggle = area(r, w - 54., 0., 54., 28.);
+    if ui
+        .put(
+            toggle,
+            egui::Button::new(if *by_ram { "CPU" } else { "RAM" })
+                .fill(SURFACE)
+                .corner_radius(8),
+        )
+        .on_hover_text("Cambiar ranking")
+        .clicked()
+    {
+        *by_ram = !*by_ram;
     }
-    ui.label(text("Barras relativas al mayor consumo", 13.0, MUTED));
-}
-
-fn row(ui: &mut Ui, name: &str, cpu: &str, ram: &str, color: egui::Color32) {
-    ui.horizontal(|ui| {
-        let width = ui.available_width() - ui.spacing().item_spacing.x * 2.0;
-        for (value, w, align) in [
-            (name, width - 156.0, egui::Align::Min),
-            (cpu, 72.0, egui::Align::Max),
-            (ram, 84.0, egui::Align::Max),
-        ] {
-            let layout = if align == egui::Align::Min {
-                egui::Layout::left_to_right(egui::Align::Center)
+    let title = match (*by_ram, small) {
+        (true, false) => "Top 5 aplicaciones por RAM",
+        (true, true) => "Top 5 por RAM",
+        (false, false) => "Top 5 procesos por CPU",
+        (false, true) => "Top 5 por CPU",
+    };
+    heading(ui, area(r, 0., 0., w - 64., 28.), Icon::Apps, title);
+    let x = if small { w - 145. } else { w * 0.44 };
+    let end = w - 62.;
+    let head = area(r, 0., 42., w, 24.);
+    label(
+        ui,
+        area(head, 0., 0., x, 24.),
+        if *by_ram { "Aplicación" } else { "Proceso" },
+        LABEL,
+        MUTED,
+    );
+    label(ui, area(head, x, 0., 84., 24.), "Memoria", LABEL, MUTED);
+    label(
+        ui,
+        area(head, end, 0., 62., 24.),
+        if *by_ram { "% del total" } else { "CPU total" },
+        LABEL,
+        MUTED,
+    );
+    let n = if *by_ram { ram.len() } else { cpu.len() };
+    if n == 0 {
+        label(ui, area(r, 0., 90., w, 24.), "N/D", VALUE, MUTED);
+    }
+    let h = (r.height() - 70.) / 5.;
+    for i in 0..n.min(5) {
+        let (name, gib, percent) = if *by_ram {
+            let a = &ram[i];
+            let base = a.name.strip_suffix(".exe").unwrap_or(&a.name);
+            let name = if a.processes > 1 {
+                format!("{base} ({})", a.processes)
             } else {
-                egui::Layout::right_to_left(egui::Align::Center)
+                base.into()
             };
-            ui.allocate_ui_with_layout(egui::vec2(w, 21.0), layout, |ui| {
-                ui.set_width(w);
-                ui.add(egui::Label::new(text(value, 14.0, color)).truncate())
-                    .on_hover_text(value);
-            });
-        }
-    });
+            (name, a.memory_gib, share(a.memory_gib, total))
+        } else {
+            let p = &cpu[i];
+            (
+                p.name.clone(),
+                p.memory_gib,
+                normalized(p.cpu_percent, count).map(f64::from),
+            )
+        };
+        let row = area(r, 0., 70. + i as f32 * h, w, h);
+        ui.painter().hline(row.x_range(), row.top(), (1., GRID));
+        let line = if small { h - 10. } else { h };
+        label(
+            ui,
+            area(row, 0., 0., 22., line),
+            &format!("{}.", i + 1),
+            14.,
+            MUTED,
+        );
+        label(
+            ui,
+            area(row, 22., 0., x - 30., line),
+            if name.is_empty() { "N/D" } else { &name },
+            15.,
+            TEXT,
+        );
+        let mem = if gib >= 1. {
+            format!("{gib:.2} GiB")
+        } else {
+            format!("{:.0} MiB", gib * 1024.)
+        };
+        label(ui, area(row, x, 0., 82., line), &mem, 15., TEXT);
+        label(
+            ui,
+            area(row, end, 0., 62., line),
+            &percent.map_or_else(|| "N/D".into(), |v| format!("{v:.1} %")),
+            15.,
+            TEXT,
+        );
+        let track = if small {
+            area(row, 22., h - 11., w - 22., 5.)
+        } else {
+            area(row, x + 88., line / 2. - 4., end - x - 106., 8.)
+        };
+        let fraction = if *by_ram && ram[0].memory_gib > 0. {
+            gib / ram[0].memory_gib
+        } else {
+            percent.unwrap_or(0.) / 100.
+        };
+        bar(ui, track, fraction as f32, if *by_ram { RAM } else { CPU });
+    }
 }
 
 #[test]

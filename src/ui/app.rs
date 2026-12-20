@@ -20,7 +20,7 @@ struct App {
 pub fn run() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([820.0, 720.0])
+            .with_inner_size([1280.0, 900.0])
             .with_min_inner_size([340.0, 260.0])
             .with_resizable(true),
         ..Default::default()
@@ -75,6 +75,7 @@ fn collect(ctx: egui::Context, latest: Latest, stop: mpsc::Receiver<()>) {
         .filter(|v| !v.is_empty())
         .unwrap_or("N/D")
         .into();
+    let physical = monitor.info.physical_cores;
     loop {
         let delay = monitor
             .next_update()
@@ -83,7 +84,7 @@ fn collect(ctx: egui::Context, latest: Latest, stop: mpsc::Receiver<()>) {
             break;
         }
         let at = Instant::now();
-        let sample = Snapshot::new(monitor.update(), Arc::clone(&brand));
+        let sample = Snapshot::new(monitor.update(), Arc::clone(&brand), physical);
         let Ok(mut slot) = latest.try_lock() else {
             continue;
         };
@@ -98,11 +99,25 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let incoming = self.latest.try_lock().ok().and_then(|mut slot| slot.take());
         if let Some((at, sample)) = incoming {
-            if let Snapshot::Live { cpu, ram, gpus, .. } = &sample {
+            if let Snapshot::Live {
+                cpu,
+                ram,
+                gpus,
+                cpu_temp,
+                sensor_time,
+                ..
+            } = &sample
+            {
                 self.charts.cpu.record(at, *cpu);
+                if let Some(time) = sensor_time {
+                    self.charts.cpu_temp.record_interval(*time, *cpu_temp, 4);
+                }
                 self.charts.ram.record(at, ram_percent(*ram));
-                self.charts
-                    .record_gpus(at, gpus.iter().map(|g| (&g.pci, g.readings.usage_percent)));
+                self.charts.record_gpus(
+                    at,
+                    gpus.iter()
+                        .map(|g| (&g.pci, g.readings.usage_percent, g.readings.temperature_c)),
+                );
             }
             self.current = Some(sample);
         }
