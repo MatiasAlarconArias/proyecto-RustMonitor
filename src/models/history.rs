@@ -8,8 +8,7 @@ pub const WINDOW: Duration = Duration::from_secs(60);
 
 pub struct Sample {
     pub at: Instant,
-    pub cpu: Option<f32>,
-    pub ram: Option<f32>,
+    pub value: Option<f32>,
 }
 
 pub fn ram_percent(memory: Option<(f64, f64)>) -> Option<f32> {
@@ -37,7 +36,7 @@ impl History {
         true
     }
 
-    pub fn samples(&self) -> impl Iterator<Item = &Sample> {
+    pub fn samples(&self) -> impl DoubleEndedIterator<Item = &Sample> {
         self.0.iter()
     }
 }
@@ -48,8 +47,7 @@ mod tests {
     fn sample(at: Instant) -> Sample {
         Sample {
             at,
-            cpu: Some(0.0),
-            ram: None,
+            value: Some(0.0),
         }
     }
 
@@ -60,8 +58,12 @@ mod tests {
         assert!(h.push(sample(now)));
         let first = h.samples().next().unwrap();
         assert_eq!(first.at, now);
-        assert_eq!(first.cpu, Some(0.0));
-        assert_eq!(first.ram, None);
+        assert_eq!(first.value, Some(0.0));
+        assert!(h.push(Sample {
+            at: now + Duration::from_secs(1),
+            value: None
+        }));
+        assert_eq!(h.samples().next_back().unwrap().value, None);
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub struct CpuMetrics {
 
 #[derive(Default)]
 pub struct MemoryMetrics {
+    pub available_gib: Option<f64>,
     pub used_gib: f64,
     pub total_gib: f64,
 }
@@ -28,11 +29,29 @@ pub struct DiskCapacity {
     pub total_gib: f64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GpuReadings {
+    pub usage_percent: Option<u32>,
+    pub memory_gib: Option<(f64, f64)>,
+    pub temperature_c: Option<u32>,
+    pub clock_mhz: Option<u32>,
+    pub power_w: Option<f64>,
+    pub fan_rpm: Option<u32>,
+}
+
 pub struct GpuMetrics {
+    pub pci: sysinfo::PCI,
+    pub readings: GpuReadings,
     pub model: Option<String>,
     pub engine_sum_percent: Option<f32>,
     pub monitor_local_gib: Option<f64>,
     pub dedicated_gib: Option<f64>,
+}
+
+pub struct ApplicationMemory {
+    pub name: String,
+    pub processes: usize,
+    pub memory_gib: f64,
 }
 
 pub struct ProcessMetrics {
@@ -57,6 +76,6 @@ pub struct SystemMetrics {
     pub gpus: Vec<GpuMetrics>,
     pub networks: Vec<NetworkMetrics>,
     pub temperatures_c: Arc<Vec<(String, f32)>>,
-    pub top_ram: Arc<Vec<ProcessMetrics>>,
+    pub top_ram: Arc<Vec<ApplicationMemory>>,
     pub top_cpu: Arc<Vec<ProcessMetrics>>,
 }

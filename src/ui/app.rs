@@ -1,6 +1,6 @@
 use super::charts::Charts;
 use super::dashboard::{self, Snapshot};
-use crate::models::history::{Sample, ram_percent};
+use crate::models::history::ram_percent;
 use crate::services::monitor::SystemMonitor;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -44,7 +44,7 @@ pub fn run() -> eframe::Result {
             );
             Ok(Box::new(App {
                 latest,
-                by_ram: false,
+                by_ram: true,
                 charts: Charts::default(),
                 current: None,
                 _stop: stop,
@@ -59,7 +59,7 @@ pub fn run() -> eframe::Result {
 }
 
 fn collect(ctx: egui::Context, latest: Latest, stop: mpsc::Receiver<()>) {
-    let Ok(mut monitor) = SystemMonitor::new() else {
+    let Ok(mut monitor) = SystemMonitor::for_dashboard() else {
         // El error de inicio se publica una sola vez, antes del bucle de muestreo.
         if let Ok(mut slot) = latest.lock() {
             *slot = Some((Instant::now(), Snapshot::Failed));
@@ -98,12 +98,11 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let incoming = self.latest.try_lock().ok().and_then(|mut slot| slot.take());
         if let Some((at, sample)) = incoming {
-            if let Snapshot::Live { cpu, ram, .. } = &sample {
-                self.charts.record(Sample {
-                    at,
-                    cpu: *cpu,
-                    ram: ram_percent(*ram),
-                });
+            if let Snapshot::Live { cpu, ram, gpus, .. } = &sample {
+                self.charts.cpu.record(at, *cpu);
+                self.charts.ram.record(at, ram_percent(*ram));
+                self.charts
+                    .record_gpus(at, gpus.iter().map(|g| (&g.pci, g.readings.usage_percent)));
             }
             self.current = Some(sample);
         }

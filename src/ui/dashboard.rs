@@ -1,9 +1,16 @@
 use super::charts::{Charts, Series};
 use super::{process_table, theme::*};
 use crate::models::history::ram_percent;
-use crate::models::metrics::{DiskCapacity, NetworkMetrics, ProcessMetrics, SystemMetrics};
+use crate::models::metrics::{ApplicationMemory, GpuReadings, ProcessMetrics, SystemMetrics};
 use egui::{Color32, Frame, Ui};
 use std::sync::Arc;
+
+pub(super) struct GpuSnapshot {
+    pub pci: sysinfo::PCI,
+    pub readings: GpuReadings,
+    name: Option<String>,
+    total: Option<f64>,
+}
 
 pub(super) enum Snapshot {
     Failed,
@@ -12,13 +19,12 @@ pub(super) enum Snapshot {
         logical: usize,
         mhz: Option<f64>,
         cpu: Option<f32>,
+        available_gib: Option<f64>,
         ram: Option<(f64, f64)>,
-        gpus: Vec<(Option<String>, Option<f64>)>,
+        gpus: Vec<GpuSnapshot>,
         temperatures: Arc<Vec<(String, f32)>>,
-        networks: Vec<NetworkMetrics>,
-        disks: Arc<Vec<DiskCapacity>>,
         top_cpu: Arc<Vec<ProcessMetrics>>,
-        top_ram: Arc<Vec<ProcessMetrics>>,
+        top_ram: Arc<Vec<ApplicationMemory>>,
     },
 }
 
@@ -36,21 +42,20 @@ impl Snapshot {
             mhz,
             cpu: (!sample.cpu.logical_percent.is_empty() && (0.0..=100.0).contains(&cpu))
                 .then_some(cpu),
+            available_gib: sample.memory.available_gib,
             ram: (total.is_finite() && total > 0.0 && (0.0..=total).contains(&used))
                 .then_some((used, total)),
             gpus: sample
                 .gpus
                 .iter()
-                .map(|gpu| {
-                    (
-                        gpu.model.as_ref().filter(|s| !s.trim().is_empty()).cloned(),
-                        gpu.dedicated_gib.filter(|n| n.is_finite() && *n >= 0.0),
-                    )
+                .map(|gpu| GpuSnapshot {
+                    pci: gpu.pci.clone(),
+                    name: gpu.model.as_ref().filter(|s| !s.trim().is_empty()).cloned(),
+                    total: gpu.dedicated_gib.filter(|n| n.is_finite() && *n > 0.0),
+                    readings: gpu.readings,
                 })
                 .collect(),
             temperatures: Arc::clone(&sample.temperatures_c),
-            networks: sample.networks.clone(),
-            disks: Arc::clone(&sample.disks),
             top_cpu: Arc::clone(&sample.top_cpu),
             top_ram: Arc::clone(&sample.top_ram),
         }
@@ -102,10 +107,9 @@ fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, charts: 
         mhz,
         cpu,
         ram,
+        available_gib,
         gpus,
         temperatures,
-        networks,
-        disks,
         top_cpu,
         top_ram,
     }) = sample
@@ -128,6 +132,10 @@ fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, charts: 
             meter(ui, "CPU", CPU, *cpu, brand, freq.as_deref(), &charts.cpu);
         },
         |ui| {
+            let available = available_gib.map_or_else(
+                || "Disponible N/D".into(),
+                |v| format!("{v:.2} GiB disponibles"),
+            );
             let detail = ram.map_or_else(
                 || "N/D".into(),
                 |(u, t)| format!("{u:.2} GiB de {t:.2} GiB"),
@@ -138,16 +146,24 @@ fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, charts: 
                 RAM,
                 ram_percent(*ram),
                 &detail,
-                Some("Memoria en uso"),
+                Some(&available),
                 &charts.ram,
             );
         },
     );
     if gpus.is_empty() {
-        adapter(ui, None, None);
+        adapter(ui, None, None, GpuReadings::default(), None);
     }
-    for (name, total) in gpus {
-        adapter(ui, name.as_deref(), *total);
+    for gpu in gpus {
+        ui.push_id(&gpu.pci, |ui| {
+            adapter(
+                ui,
+                gpu.name.as_deref(),
+                gpu.total,
+                gpu.readings,
+                charts.gpu(&gpu.pci),
+            );
+        });
     }
     columns(
         ui,
@@ -156,62 +172,23 @@ fn resources(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, charts: 
         },
         |ui| {
             card(ui, |ui| {
-                title(ui, "Red", CPU);
-                if networks.is_empty() {
-                    ui.label(text("N/D", 16.0, MUTED));
-                }
-                for n in networks {
-                    ui.label(text(&n.interface, 14.0, MUTED));
-                    pair(
-                        ui,
-                        text("Descarga", 15.0, TEXT),
-                        text(rate(n.received_bytes_per_sec), 17.0, CPU),
-                    );
-                    pair(
-                        ui,
-                        text("Subida", 15.0, TEXT),
-                        text(rate(n.transmitted_bytes_per_sec), 17.0, GPU),
-                    );
-                }
-            });
-            card(ui, |ui| {
-                title(ui, "Almacenamiento", RAM);
-                ui.label(text("Capacidad ocupada / total", 14.0, MUTED));
-                if disks.is_empty() {
-                    ui.label(text("N/D", 16.0, MUTED));
-                }
-                for disk in disks.iter() {
-                    let value = if disk.total_gib > 0.0 {
-                        format!("{:.1} / {:.1} GiB", disk.used_gib, disk.total_gib)
+                ui.horizontal(|ui| {
+                    title(ui, "Otros sensores", TEMP);
+                    if temperatures.is_empty() {
+                        ui.label(text("N/D", 16.0, MUTED));
+                    }
+                });
+                for (label, c) in temperatures.iter() {
+                    let value = if c.is_finite() {
+                        format!("{c:.1} °C")
                     } else {
                         "N/D".into()
                     };
-                    pair(
-                        ui,
-                        text(disk.mount.to_string_lossy(), 15.0, TEXT),
-                        text(value, 15.0, TEXT),
-                    );
+                    pair(ui, text(label, 15.0, TEXT), text(value, 16.0, TEMP));
                 }
             });
         },
     );
-
-    card(ui, |ui| {
-        ui.horizontal(|ui| {
-            title(ui, "Temperaturas", TEMP);
-            if temperatures.is_empty() {
-                ui.label(text("N/D", 16.0, MUTED));
-            }
-        });
-        for (label, c) in temperatures.iter() {
-            let value = if c.is_finite() {
-                format!("{c:.1} °C")
-            } else {
-                "N/D".into()
-            };
-            pair(ui, text(label, 15.0, TEXT), text(value, 16.0, TEMP));
-        }
-    });
 }
 
 fn columns(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
@@ -267,30 +244,76 @@ fn meter(
     });
 }
 
-fn adapter(ui: &mut Ui, name: Option<&str>, total: Option<f64>) {
+fn adapter(
+    ui: &mut Ui,
+    name: Option<&str>,
+    total: Option<f64>,
+    r: GpuReadings,
+    series: Option<&Series>,
+) {
+    let unit = |value: Option<u32>, suffix: &str| {
+        value.map_or_else(|| "N/D".into(), |v| format!("{v} {suffix}"))
+    };
     columns(
         ui,
         |ui| {
             card(ui, |ui| {
                 title(ui, "GPU", GPU);
                 ui.label(text(name.unwrap_or("N/D"), 19.0, TEXT));
-                ui.label(text("Uso global   N/D", 14.0, MUTED));
+                ui.label(text(
+                    format!(
+                        "Uso {}  ·  {}  ·  {}",
+                        unit(r.usage_percent, "%"),
+                        unit(r.temperature_c, "°C"),
+                        unit(r.clock_mhz, "MHz")
+                    ),
+                    15.0,
+                    GPU,
+                ));
+                let power = r
+                    .power_w
+                    .map_or_else(|| "N/D".into(), |w| format!("{w:.1} W"));
+                ui.label(text(
+                    format!("Potencia {power}  ·  Ventilador {}", unit(r.fan_rpm, "RPM")),
+                    14.0,
+                    MUTED,
+                ));
+                if let Some(series) = series {
+                    series.show(ui, "GPU", GPU);
+                }
             })
         },
         |ui| {
             card(ui, |ui| {
                 title(ui, "VRAM", VRAM);
-                ui.label(text(
-                    total.map_or_else(|| "N/D".into(), |t| format!("{t:.2} GiB dedicados")),
-                    19.0,
-                    TEXT,
-                ));
-                ui.label(text("Memoria en uso global   N/D", 14.0, MUTED));
+                if let Some((used, capacity)) = r.memory_gib {
+                    ui.label(text(format!("{used:.2} de {capacity:.2} GiB"), 19.0, TEXT));
+                    let fraction = (used / capacity) as f32;
+                    ui.label(text(
+                        format!("{:.1} % en uso", fraction * 100.0),
+                        15.0,
+                        VRAM,
+                    ));
+                    ui.add(
+                        egui::ProgressBar::new(fraction)
+                            .fill(VRAM)
+                            .desired_height(6.0),
+                    );
+                } else {
+                    ui.label(text(
+                        total.map_or_else(|| "N/D".into(), |t| format!("{t:.2} GiB dedicados")),
+                        19.0,
+                        TEXT,
+                    ));
+                    ui.label(text("Memoria en uso global   N/D", 14.0, MUTED));
+                }
             })
         },
     );
 }
 
+// Conserva la prueba del formato de red sin incluirlo en el dashboard.
+#[cfg(test)]
 fn rate(bytes: f64) -> String {
     if !bytes.is_finite() || bytes < 0.0 {
         return "N/D".into();
@@ -336,11 +359,13 @@ mod tests {
     }
 
     #[test]
-    fn only_dedicated_capacity_is_displayed() {
+    fn local_memory_and_engine_sum_are_not_global() {
         let mut data = SystemMetrics::default();
         for dedicated_gib in [None, Some(8.0)] {
             data.gpus.push(GpuMetrics {
+                pci: "0000:01:00.0".parse().unwrap(),
                 model: None,
+                readings: GpuReadings::default(),
                 engine_sum_percent: Some(120.0),
                 monitor_local_gib: Some(1.0),
                 dedicated_gib,
@@ -349,6 +374,14 @@ mod tests {
         let Snapshot::Live { gpus, .. } = Snapshot::new(&data, "test".into()) else {
             panic!()
         };
-        assert_eq!(gpus, [(None, None), (None, Some(8.0))]);
+        assert_eq!(
+            gpus.into_iter()
+                .map(|g| (g.name, g.total, g.readings))
+                .collect::<Vec<_>>(),
+            [
+                (None, None, GpuReadings::default()),
+                (None, Some(8.0), GpuReadings::default())
+            ]
+        );
     }
 }

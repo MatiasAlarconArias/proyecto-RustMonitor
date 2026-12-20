@@ -1,8 +1,19 @@
 # RustMonitor
 
-RustMonitor — A lightweight, native PC performance monitor designed for gamers, built entirely in Rust.
+RustMonitor es un monitor de hardware gaming nativo de Windows, escrito en Rust. Está diseñado para permanecer abierto en un segundo monitor mientras juegas. El objetivo es poder consultar el uso de CPU, GPU y RAM de un vistazo con un consumo reducido.
 
-El objetivo es detectar qué aplicaciones compiten por recursos mientras juegas, con una vista legible en un segundo monitor. En Windows se abre una ventana nativa oscura y redimensionable. Puedes moverla al segundo monitor.
+## Dashboard previsto
+
+La vista principal será compacta, oscura y adaptable. Estas cuatro secciones se completarán por etapas.
+
+| Sección | Información prevista |
+|---|---|
+| CPU | Modelo, uso global y por núcleo, temperatura, frecuencia actual y máxima, núcleos físicos, procesadores lógicos y consumo energético cuando esté disponible. Gráficos de uso global y temperatura. |
+| GPU | Modelo, utilización global validada por adaptador, temperatura, frecuencia, consumo energético, velocidad de ventiladores cuando esté disponible y VRAM utilizada y total. Gráficos de uso y temperatura. |
+| RAM | Porcentaje utilizado, memoria usada, disponible y total en GiB y gráfico de utilización. |
+| Top 5 aplicaciones por RAM | Nombre, memoria y barra de consumo en orden descendente. Solo se agruparán procesos si se puede identificar la aplicación de forma fiable. En caso de duda se mostrarán por separado. |
+
+Las métricas sin una lectura fiable mostrarán N/D. El muestreo seguirá en segundo plano, con historiales limitados y renderizado bajo demanda.
 
 ## Puesta en marcha
 
@@ -23,14 +34,22 @@ cargo build --release --locked
 .\target\release\rust-monitor.exe --console
 ```
 
-## Estado
+## Estado actual
 
-El dashboard se adapta a una o dos columnas. Muestra modelo, uso global y frecuencia media de CPU, porcentaje y capacidad de RAM, modelo y capacidad dedicada de cada GPU, sensores disponibles y capacidad por volumen. Las barras indican el uso actual. La red se muestra por interfaz en unidades binarias por segundo para evitar sumar tráfico duplicado.
+El dashboard se adapta a una o dos columnas. Muestra modelo, uso global y frecuencia media de CPU, porcentaje de RAM y memoria usada, disponible y total, modelo y capacidad dedicada de cada GPU y sensores disponibles. Las barras indican el uso actual. La ventana no inicializa ni consulta los collectors de red y discos. Ambos siguen disponibles en consola.
 
-En Procesos, pulsa CPU o RAM para alternar entre los cinco mayores consumos. La CPU de cada proceso se expresa sobre la capacidad del equipo. En consola, el 100 % equivale a un procesador lógico. Pasa el cursor sobre un nombre truncado para leerlo completo. La VRAM ocupada por todo el sistema y la utilización global normalizada de GPU siguen pendientes.
+Top 5 apps muestra cada tres segundos las aplicaciones que más RAM consumen. El número entre paréntesis indica cuántos procesos se agruparon. Cada barra compara el consumo en MiB con el de la primera fila. Solo se suman procesos relacionados por parentesco con la misma ruta absoluta del ejecutable y tiempos de inicio compatibles. Las instancias independientes pueden aparecer por separado. Pulsa CPU para ver los cinco procesos con mayor uso de procesador y RAM para volver al ranking de aplicaciones. La CPU de cada proceso se expresa sobre la capacidad del equipo. En consola, el 100 % equivale a un procesador lógico. Pasa el cursor sobre un nombre truncado para leerlo completo.
+
+En tarjetas NVIDIA compatibles, el dashboard consulta NVML cada segundo para mostrar uso de GPU, temperatura, frecuencia gráfica, potencia, velocidad del primer ventilador y VRAM usada y total. Cada dato depende del controlador. Si falta NVML o una consulta falla, las lecturas afectadas muestran N/D. La consola conserva la suma de motores y la memoria local del proceso.
 
 La consola muestra cada segundo CPU global y por procesador lógico, frecuencias, RAM, capacidad de discos, tasas de red, cinco procesos por CPU, GPU por adaptador y sensores disponibles. El ranking tarda tres segundos en aparecer. N/D indica una lectura ausente o todavía en preparación.
 
 Rust 2024 y Cargo con sysinfo 0.40.5. Los collectors leen el sistema, SystemMonitor conserva los datos en modelos y main selecciona la presentación. [Arquitectura y unidades](docs/ARCHITECTURE.md).
 
-La interfaz usa eframe y egui 0.38. Las tarjetas de CPU global y RAM usan egui_plot 0.39 para mostrar hasta 60 muestras del último minuto entre 0 y 100 %. El extremo derecho corresponde a la última lectura. Los huecos indican datos ausentes o ciclos perdidos. El historial se descarta al cerrar. Los FPS y el overlay siguen [pendientes](docs/ROADMAP.md). Las metas experimentales de consumo e impacto en juegos se detallan en [Rendimiento](docs/PERFORMANCE.md) y se evaluarán con [pruebas comparativas](docs/BENCHMARKS.md).
+La interfaz usa eframe y egui 0.38. Las tarjetas de CPU global, RAM y GPU usan egui_plot 0.39 para mostrar hasta 60 muestras del último minuto entre 0 y 100 %. Cada GPU tiene su propia curva de uso, visible cuando hay al menos una lectura válida. El extremo derecho corresponde a la última lectura. Los huecos indican datos ausentes o ciclos perdidos. El historial se descarta al cerrar.
+
+## Próximos pasos
+
+La [hoja de ruta](docs/ROADMAP.md) prioriza completar la información de CPU. Más adelante se investigarán las APIs compatibles con AMD Ryzen 7 7800X3D. FPS, overlay y alertas quedan aplazados.
+
+Las [metas de consumo e impacto en juegos](docs/PERFORMANCE.md) guían el desarrollo. Las [pruebas comparativas exhaustivas](docs/BENCHMARKS.md) se realizarán al completar las funciones principales.
