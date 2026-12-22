@@ -1,17 +1,15 @@
 use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-pub const BG: Color32 = Color32::from_rgb(17, 19, 24);
-pub const HEADER: Color32 = Color32::from_rgb(24, 27, 33);
-const CARD: Color32 = Color32::from_rgb(29, 33, 41);
-pub const SURFACE: Color32 = Color32::from_rgb(37, 42, 51);
-pub const TEXT: Color32 = Color32::from_rgb(241, 242, 245);
-pub const MUTED: Color32 = Color32::from_rgb(160, 165, 177);
+pub const BG: Color32 = Color32::from_rgb(48, 55, 68);
+pub const SURFACE: Color32 = Color32::from_rgb(73, 83, 100);
+pub const TEXT: Color32 = Color32::from_rgb(246, 248, 252);
+pub const MUTED: Color32 = Color32::from_rgb(193, 203, 218);
 
-pub const CPU: Color32 = Color32::from_rgb(91, 169, 245);
-pub const GPU: Color32 = Color32::from_rgb(101, 205, 133);
-pub const RAM: Color32 = Color32::from_rgb(171, 139, 232);
-pub const TEMP: Color32 = Color32::from_rgb(233, 170, 88);
-pub const GRID: Color32 = Color32::from_rgb(44, 49, 59);
+pub const CPU: Color32 = Color32::from_rgb(120, 193, 255);
+pub const GPU: Color32 = Color32::from_rgb(113, 225, 177);
+pub const RAM: Color32 = Color32::from_rgb(202, 169, 255);
+pub const TEMP: Color32 = Color32::from_rgb(255, 190, 115);
+pub const GRID: Color32 = Color32::from_rgb(63, 72, 87);
 pub const COMPACT: f32 = 434.;
 pub const TWO_COLUMNS: f32 = 1060.;
 pub fn padding(width: f32) -> f32 {
@@ -27,18 +25,6 @@ pub const FILL: f32 = 0.13;
 
 pub fn area(r: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(r.min + vec2(x, y), vec2(w, h))
-}
-
-pub fn card(ui: &Ui, r: Rect, pad: f32) -> Rect {
-    let shadow = egui::epaint::Shadow {
-        offset: [0, 4],
-        blur: 12,
-        spread: 0,
-        color: Color32::from_black_alpha(42),
-    };
-    ui.painter().add(shadow.as_shape(r, 14));
-    ui.painter().rect_filled(r, 14, CARD);
-    r.shrink(pad)
 }
 
 pub fn label(ui: &Ui, r: Rect, value: &str, size: f32, color: Color32) {
@@ -72,19 +58,13 @@ pub fn label(ui: &Ui, r: Rect, value: &str, size: f32, color: Color32) {
 }
 
 pub fn metric(ui: &Ui, r: Rect, name: &str, value: &str, color: Color32) {
-    ui.painter().vline(
-        r.left(),
-        (r.top() + 4.)..=(r.bottom() - 4.),
-        Stroke::new(1., GRID),
-    );
     let w = r.width() - 14.;
     label(ui, area(r, 12., 0., w, 18.), name, LABEL, MUTED);
     label(ui, area(r, 12., 20., w, 27.), value, VALUE, color);
 }
 
 pub fn bar(ui: &Ui, r: Rect, fraction: f32, color: Color32) {
-    ui.painter()
-        .rect_filled(r, 3, Color32::from_rgb(54, 60, 73));
+    ui.painter().rect_filled(r, 3, SURFACE);
     if fraction > 0. {
         ui.painter().rect_filled(
             area(r, 0., 0., r.width() * fraction.min(1.), r.height()),
@@ -108,7 +88,6 @@ pub fn heading(ui: &Ui, r: Rect, icon: Icon, title: &str) {
     let color = match icon {
         Icon::Cpu => CPU,
         Icon::Gpu => GPU,
-        Icon::Apps => Color32::from_rgb(198, 187, 222),
         _ => RAM,
     };
     let stroke = Stroke::new(1.8, color);
@@ -125,13 +104,13 @@ pub fn heading(ui: &Ui, r: Rect, icon: Icon, title: &str) {
             p.rect_filled(
                 Rect::from_center_size(at(12., 0.), vec2(34., 34.)),
                 9,
-                Color32::from_rgb(49, 51, 68),
+                SURFACE,
             );
             for (i, h) in [8., 14., 20.].into_iter().enumerate() {
                 p.rect_filled(
                     Rect::from_min_size(at(3. + i as f32 * 7., 10. - h), vec2(5., h)),
                     2,
-                    [CPU, Color32::from_rgb(140, 146, 249), RAM][i],
+                    [CPU, Color32::from_rgb(159, 178, 255), RAM][i],
                 );
             }
         }

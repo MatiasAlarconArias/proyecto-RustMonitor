@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod collectors;
 mod models;
 mod services;
@@ -16,6 +18,18 @@ fn main() -> eframe::Result {
 }
 
 fn run_console() -> ! {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AllocConsole, AttachConsole};
+
+        // Conserva la salida heredada si se redirigió a un archivo o una tubería.
+        if std::io::stdout().as_raw_handle().is_null() {
+            // SAFETY: antes de crear hilos, usamos el identificador reservado del padre.
+            unsafe { AttachConsole(ATTACH_PARENT_PROCESS).or_else(|_| AllocConsole()) }
+                .expect("No se pudo abrir la consola de RustMonitor");
+        }
+    }
     let mut monitor = SystemMonitor::new().expect("Error al inicializar RustMonitor");
     let info = &monitor.info;
     println!("========== RUSTMONITOR ==========");

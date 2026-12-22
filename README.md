@@ -30,8 +30,8 @@ En una copia existente, ejecuta el último comando desde la raíz. Cierra la ven
 ```powershell
 cargo build --release --locked
 .\target\release\rust-monitor.exe
-# Modo de consola alternativo
-.\target\release\rust-monitor.exe --console
+# El doble clic abre solo el dashboard. Para ver las métricas en esta terminal
+.\target\release\rust-monitor.exe --console | Out-Host
 ```
 
 ## Estado actual
@@ -46,7 +46,7 @@ La consola muestra cada segundo CPU global y por procesador lógico, frecuencias
 
 Rust 2024 y Cargo con sysinfo 0.40.5. Los collectors leen el sistema, SystemMonitor conserva los datos en modelos y main selecciona la presentación. [Arquitectura y unidades](docs/ARCHITECTURE.md).
 
-La interfaz usa eframe y egui 0.38. Las tarjetas de CPU global, RAM y GPU usan egui_plot 0.39 para mostrar hasta 60 muestras del último minuto entre 0 y 100 %. Cada GPU tiene su propia curva de uso, visible cuando hay al menos una lectura válida. El extremo derecho corresponde a la última lectura. Los huecos indican datos ausentes o ciclos perdidos. Las curvas de temperatura de CPU y GPU usan °C y requieren un sensor identificable. El historial se descarta al cerrar.
+La interfaz usa eframe y egui 0.38. Las secciones de CPU global, RAM y GPU usan egui_plot 0.39 para mostrar hasta 60 muestras del último minuto entre 0 y 100 %. Cada GPU tiene su propia curva de uso, visible cuando hay al menos una lectura válida. El extremo derecho corresponde a la última lectura. Los huecos indican datos ausentes o ciclos perdidos. Las curvas de temperatura de CPU y GPU usan °C y requieren un sensor identificable. El historial se descarta al cerrar.
 
 ## Próximos pasos
 

@@ -93,7 +93,6 @@ pub fn show(
             )
         };
         let row = area(r, 0., 70. + i as f32 * h, w, h);
-        ui.painter().hline(row.x_range(), row.top(), (1., GRID));
         let line = if small { h - 10. } else { h };
         label(
             ui,

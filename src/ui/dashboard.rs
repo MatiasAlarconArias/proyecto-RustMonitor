@@ -150,7 +150,7 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, ch
                     let left = pad;
                     let right = if split { pad + w + GAP } else { pad };
                     let bottom = pad + top + GAP;
-                    let cpu_rect = card(ui, area(page, left, pad, w, top_h), pad);
+                    let cpu_rect = area(page, left, pad, w, top_h).shrink(pad);
                     if ui.is_rect_visible(cpu_rect) {
                         cpu_panel(ui, cpu_rect, live, charts, cols, graphs);
                     }
@@ -161,14 +161,14 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, ch
                         } else {
                             gpu_height(gpu)
                         };
-                        let r = card(ui, area(page, right, gpu_y, w, h), pad);
+                        let r = area(page, right, gpu_y, w, h).shrink(pad);
                         if ui.is_rect_visible(r) {
                             ui.push_id(("gpu", &gpu.pci), |ui| gpu_panel(ui, r, gpu, charts));
                         }
                         gpu_y += h + GAP;
                     }
                     if has_ram {
-                        let r = card(ui, area(page, left, bottom, lower_w, lower), pad);
+                        let r = area(page, left, bottom, lower_w, lower).shrink(pad);
                         if ui.is_rect_visible(r) {
                             ram_panel(ui, r, *ram, *available_gib, &charts.ram);
                         }
@@ -180,7 +180,7 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, ch
                         } else {
                             bottom
                         };
-                        let list = card(ui, area(page, x, y, lower_w, lower), pad);
+                        let list = area(page, x, y, lower_w, lower).shrink(pad);
                         process_table::show(
                             ui,
                             list,
@@ -198,7 +198,6 @@ pub(super) fn show(ui: &mut Ui, sample: Option<&Snapshot>, by_ram: &mut bool, ch
 fn header(ui: &mut Ui, pad: f32, sample: Option<&Snapshot>) {
     let (head, _) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 66.), egui::Sense::hover());
-    ui.painter().rect_filled(head, 0, HEADER);
     heading(
         ui,
         area(head, pad + 4., 0., 196., 66.),
@@ -217,11 +216,6 @@ fn header(ui: &mut Ui, pad: f32, sample: Option<&Snapshot>) {
         .circle_filled(badge.left_center() + egui::vec2(15., 0.), 4., color);
     label(ui, area(badge, 27., 0., 52., 28.), status, 14., TEXT);
     if head.width() > 570. {
-        ui.painter().vline(
-            head.left() + pad + 317.,
-            head.top() + 21. ..=head.top() + 45.,
-            (1., GRID),
-        );
         label(
             ui,
             area(head, pad + 338., 0., 200., 66.),

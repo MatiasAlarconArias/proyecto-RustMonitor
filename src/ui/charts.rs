@@ -70,11 +70,8 @@ impl Series {
         for i in 0..=4 {
             let k = i as f32 / 4.;
             let y = graph.bottom() - graph.height() * k;
-            let x = graph.left() + graph.width() * k;
             ui.painter()
                 .hline(graph.x_range(), y, Stroke::new(1., GRID));
-            ui.painter()
-                .vline(x, graph.y_range(), Stroke::new(1., GRID));
             let value = low + (high - low) * f64::from(k);
             ui.painter().text(
                 egui::pos2(graph.left() - 7., y),
